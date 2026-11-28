@@ -15,12 +15,14 @@ const FENCE_AFTER_ANGLE = />[ \t]*(?:`{3,}|~{3,})/;
 const ANGLE_CLOSED_OPEN = /<![A-Za-z]|<\?/;
 /** A line shaped like a fence, however far it stands in. */
 const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
-/**
- * The start or end tag of a raw element, whose content CommonMark keeps as
- * written. Group 1 is the slash of an end tag, group 2 the name, group 3
- * what closes an end tag.
- */
-const RAW_TAG = /<(\/?)(pre|script|style|textarea)(?![A-Za-z0-9-])(\s*>)?/gi;
+/** The start tag of a raw element, whose content CommonMark keeps as written. Group 1 is its name. */
+const RAW_OPEN = /<(pre|script|style|textarea)(?![A-Za-z0-9-])/i;
+/** Any raw element's end tag written exactly, where CommonMark ends the HTML block. */
+const ANY_RAW_CLOSE = /<\/(?:pre|script|style|textarea)>/i;
+/** Each raw element's own end tag, spaced or not, where `parse.ts` ends it. */
+const OWN_RAW_CLOSE: Readonly<Record<string, RegExp>> = {
+  pre: /<\/pre\s*>/i, script: /<\/script\s*>/i, style: /<\/style\s*>/i, textarea: /<\/textarea\s*>/i,
+};
 
 /** A reason to print beside each document that `blocksInDoubt` names. */
 export const SET_ASIDE_REASON = "set aside, because its code blocks may be read differently from CommonMark";
@@ -73,14 +75,21 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
   // The raw element held open, by its name in lower case, or null.
   let raw: string | null = null;
   for (const line of lines) {
-    for (const [, slash, name, closing] of line.matchAll(RAW_TAG)) {
-      const element = (name ?? "").toLowerCase();
-      if (slash === "") {
-        raw ??= element;
-      } else if (raw !== null && closing !== undefined) {
-        if (element !== raw || closing !== ">") return true;
-        raw = null;
+    let rest = line;
+    if (raw === null) {
+      const opening = RAW_OPEN.exec(line);
+      if (opening !== null) {
+        raw = (opening[1] ?? "").toLowerCase();
+        rest = line.slice(opening.index);
       }
+    }
+    // Each reader ends the element at the end of a line: CommonMark at the
+    // first line holding any exact end tag, parse.ts at the first holding its own.
+    const own = raw === null ? undefined : OWN_RAW_CLOSE[raw];
+    if (own !== undefined) {
+      const ownEnds = own.test(rest);
+      if (ownEnds !== ANY_RAW_CLOSE.test(rest)) return true;
+      if (ownEnds) raw = null;
     }
     if (FENCE_AFTER_CLOSE.test(line)) return true;
     const opened = angleClosed ? 0 : line.search(ANGLE_CLOSED_OPEN);
