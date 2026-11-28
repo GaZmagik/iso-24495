@@ -31,7 +31,7 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 
 ### Known limits
 
-- **Doubtful code fences give no findings.** A fence straight after a comment, instruction or declaration on one line, or a fence-shaped line in front matter, makes this engine and CommonMark pair fences differently. The audits then report nothing on that document, nor on some that only resemble it, and a two-version comparison compares no text. Neither shape is in 822 third-party Markdown files or this repository's own documents.
+- **Doubtful code blocks set a document aside.** Three shapes make this engine read code blocks differently from CommonMark. They are a fence after a comment, instruction or declaration, a fence-shaped line in front matter, and mismatched raw element end tags. Every audit then names the document and the reason, counts it as skipped, and plans it no Jev request, as it does for some lookalikes. None of 822 third-party Markdown files or this repository's own documents is set aside.
 - **Historical cluster evidence.** Bounds describe agreement for protocol cluster representatives, assuming independent clusters. They are neither per-block reliability nor a document-level success probability.
 - **Recognition remains unmeasured.** Raw HTML structure and custom anchors are unsupported. Badge alternative text can be stale, and external versioning can cause advisory false positives.
 - **Service details remain unverified.** Pricing, retention and live transport behaviour were not checked. Findings remain proxies rather than ISO judgements.

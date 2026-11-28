@@ -27,6 +27,11 @@ export interface Findings {
   configHash: string;
   files: Record<string, { violations: Violation[] }>;
   totals: Record<string, number>;
+  /**
+   * Each document set aside unread, by the path its findings would have had,
+   * with the reason. Present only when there is one.
+   */
+  setAside?: Array<{ path: string; reason: string }>;
 }
 
 /**

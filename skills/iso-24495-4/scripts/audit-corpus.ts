@@ -34,7 +34,7 @@ import { emphasisMarkOffsets, withoutEmphasis } from "./lib/inline-wording.ts";
 import { pathFailure, writeTextFile } from "./lib/failure.ts";
 import { skippedEntryWarning } from "./lib/safe-text.ts";
 import { itemAt } from "./lib/item-at.ts";
-import { blocksInDoubt } from "./lib/block-doubt.ts";
+import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "./lib/block-doubt.ts";
 
 /**
  * Audits a corpus directory and prints the count of findings for each rule.
@@ -92,8 +92,9 @@ export function runCli(
   try {
     const skipped: string[] = [];
     const findings = auditCorpus(dir, (path) => skipped.push(path));
+    const setAside = new Set(findings.setAside?.map(entry => join(dir, entry.path)));
     for (const path of skipped) {
-      stderr(skippedEntryWarning(path));
+      stderr(setAside.has(join(path)) ? setAsideWarning(path) : skippedEntryWarning(path));
     }
     if (jsonPath !== undefined) {
       const problem = writeTextFile(jsonPath, JSON.stringify(findings, null, 2), "--json");
@@ -130,7 +131,8 @@ type ReadTextFile = (path: string, encoding: "utf8") => string;
  *
  * @param dir The corpus directory.
  * @param onSkip Called with the path of each entry or file that could not be
- *     read. Such a file has no entry in the result.
+ *     read, and of each document `blocksInDoubt` names, which is listed in
+ *     `setAside` with its reason. Neither has an entry in `files`.
  * @param readText Replaces the file reader.
  * @returns `files` is keyed by path from `dir`, with forward slashes, and
  *     holds an entry for every file read, findings or none. `totals` names
@@ -154,6 +156,11 @@ export function auditCorpus(
       text = readText(path, "utf8");
     } catch {
       onSkip?.(path);
+      continue;
+    }
+    if (blocksInDoubt(text)) {
+      onSkip?.(path);
+      (findings.setAside ??= []).push({ path: key, reason: SET_ASIDE_REASON });
       continue;
     }
     const violations = auditText(text, { knownAcronyms, fileName: path, markdown: /\.(?:md|markdown)$/i.test(path) });
@@ -217,12 +224,11 @@ const HEADING_WORD_LIMIT = ENGINE_THRESHOLDS.headingWordLimit;
  * defaults to false, so a caller that passes no options gets the other rules
  * alone, and nothing in the result says that layout was skipped.
  *
- * No rule reads a document that `blocksInDoubt` names: one with a fence
- * straight after a comment, instruction or declaration, or with a line
- * shaped like a fence in front matter that is read. There `parse.ts` and
- * CommonMark pair the fences differently, so every rule could report text
- * a renderer shows as code, or miss text it hides. The result is then
- * empty, so a true finding is lost and no false one is given.
+ * No rule reads a document that `blocksInDoubt` names, where `parse.ts`
+ * and CommonMark may read code blocks differently, so every rule could
+ * report text a renderer shows as code, or miss text it hides. The result
+ * is then empty, so a true finding is lost and no false one is given. The
+ * commands set such a document aside before this, and name it.
  *
  * @param text The whole document, with any line ending.
  * @param options `markdown` turns the layout rules on; pass true for a

@@ -1371,7 +1371,7 @@ test("a design send of a document with no title sends, logs and prints exactly w
 });
 
 // Issue 93: commonmark.js shows this title, which parse.ts reads as fenced code.
-test("a document whose fences parse.ts and CommonMark may pair differently gets no local finding, and its requests are unchanged", () => {
+test("a document whose fences parse.ts and CommonMark may pair differently gets no local finding and no plan, while another keeps its own", () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-doubt-"));
   try {
     const doubtful = "<!-- c -->~~~\n# T\n~~~\n\nWords.\n";
@@ -1380,10 +1380,39 @@ test("a document whose fences parse.ts and CommonMark may pair differently gets 
     writeFileSync(join(directory, "untitled.md"), untitled);
     const selected = selectDocuments(directory, directory);
     const byFile = new Map(selected.documents.map(document => [document.file, document.plan]));
-    expect(byFile.get("doubtful.md")?.findings).toEqual([]);
-    expect(byFile.get("doubtful.md")?.candidates).toEqual(planDocument(doubtful).candidates);
+    expect(byFile.has("doubtful.md")).toBe(false);
     expect(planDocument(doubtful).findings.map(finding => finding.rule)).toEqual(["opening-title"]);
-    expect(byFile.get("untitled.md")?.findings.map(finding => finding.rule)).toEqual(["opening-title"]);
+    expect(byFile.get("untitled.md")).toEqual(planDocument(untitled));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("every route sets a doubtful document aside by name, counts it as skipped, and plans it no request", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-set-aside-"));
+  try {
+    writeFileSync(join(directory, "doubt.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n");
+    writeFileSync(join(directory, "plain.md"), "# T\n\nVersion 1.0\n\nWords.\n");
+    const reason = "set aside, because its code blocks may be read differently from CommonMark";
+    const selected = selectDocuments(directory, directory);
+    expect(selected.documents.map(document => document.file)).toEqual(["plain.md"]);
+    expect(selected.skipped).toEqual([join(directory, "doubt.md")]);
+    expect(selected.mechanical.setAside).toEqual([{ path: "doubt.md", reason }]);
+    for (const [run, argv] of [
+      [runTextCli, ["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "text.json")]],
+      [runTextCli, ["bun", "cli", directory, "--jev-preview", "--project-dir", directory]],
+      [runDesignCli, ["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "design.json")]],
+    ] as const) {
+      const out: string[] = [];
+      const err: string[] = [];
+      expect(await run([...argv], text => out.push(text), text => err.push(text))).toBe(0);
+      expect(err.join("\n")).toContain(`warning: ${reason}:`);
+      expect(out.join("\n")).not.toContain("doubt.md: 1 eligible");
+    }
+    const text = JSON.parse(readFileSync(join(directory, "text.json"), "utf8"));
+    expect([Object.keys(text.files), text.skipped.length, text.setAside]).toEqual([["plain.md"], 1, [{ path: "doubt.md", reason }]]);
+    const design = JSON.parse(readFileSync(join(directory, "design.json"), "utf8"));
+    expect(design.mechanical.setAside).toEqual([{ path: "doubt.md", reason }]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

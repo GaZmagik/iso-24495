@@ -44,6 +44,23 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
     }
   });
 
+  test("is one where a raw element ends at another raw element's end tag, or at a spaced one", () => {
+    const doubtful = [
+      "# T\n\n<pre>\n</style>\n\n~~~\n</pre>\n\n## 1. A\n## 2. B\n\n## See also\n",
+      "<script>\n</textarea>\n",
+      "<STYLE>x</Pre>\n",
+      "<pre>\n</pre >\n",
+      "- <textarea>\n  </script>\n",
+    ];
+    for (const text of doubtful) {
+      expect(blocksInDoubt(text)).toBe(true);
+    }
+    const agreed = ["<pre>\n</pre>\n\n~~~\n", "<pre>x</PRE>\n<style>\n</style>\n", "<preface>\n</style>\n", "</style>\n<pre>\n", "<pre>\n"];
+    for (const text of agreed) {
+      expect(blocksInDoubt(text)).toBe(false);
+    }
+  });
+
   test("is not one that holds comments, fences and front matter apart", () => {
     const agreed = [
       "",
@@ -62,7 +79,7 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
   });
 
   test("reads a hostile line once", () => {
-    for (const line of ["<!A".repeat(200_000), "<?".repeat(300_000), ">".repeat(600_000), `-->${" ".repeat(600_000)}x`, `<!A${"> ".repeat(300_000)}`]) {
+    for (const line of ["<!A".repeat(200_000), "<?".repeat(300_000), `<pre>${"</pre".repeat(200_000)}`, `<pre>${"</pre ".repeat(150_000)}`, "<pre<style".repeat(100_000),">".repeat(600_000), `-->${" ".repeat(600_000)}x`, `<!A${"> ".repeat(300_000)}`]) {
       const started = performance.now();
       expect(blocksInDoubt(line)).toBe(false);
       expect(performance.now() - started).toBeLessThan(1_000);

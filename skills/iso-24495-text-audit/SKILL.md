@@ -25,9 +25,9 @@ The `prose-enumeration` rule flags three or more distinct ranks in a prose block
 
 The audit reads Markdown as written and does not interpret raw HTML. It sets HTML tags aside and reads the text between them, even where GitHub would hide or change that text.
 
-The audit reports nothing on a document where it may pair code fences differently from CommonMark. One such shape is a fence straight after a comment, a processing instruction or a declaration on the same line. The other is a line shaped like a fence in front matter that is read as front matter.
+The audit sets aside a document whose code blocks it may read differently from CommonMark, and reads none of it. There are three such shapes. One is a fence straight after a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter. The last is a raw element, such as pre, closed by the end tag of another, such as style, or by its own end tag with a space inside.
 
-The check is broad, so it also silences a match inside code, or a quoted fence anywhere below a declaration or processing instruction. With `--before`, when any version holds such a line, every version is compared as holding no text. A true finding there is lost, so an empty report is not a clean one.
+Each set-aside file is named on standard error with that reason and listed under `setAside` in the `--json` report. It counts as a skipped entry, not as a file read, and the exit code does not change. The Jev routes plan it no request. The check is broad, so it also sets aside a document where a match sits inside code, or a quoted fence anywhere below a declaration or processing instruction. With `--before`, when any version holds such a shape, every version is compared as holding no text.
 
 ## Markdown layout recognition
 

@@ -1,4 +1,5 @@
 import { frontMatterRange, toLines, type Reading } from "./parse.ts";
+import { safePath } from "./safe-text.ts";
 
 /**
  * The end of a comment, then a fence run. `parse.ts` also ends a comment at
@@ -14,10 +15,24 @@ const FENCE_AFTER_ANGLE = />[ \t]*(?:`{3,}|~{3,})/;
 const ANGLE_CLOSED_OPEN = /<![A-Za-z]|<\?/;
 /** A line shaped like a fence, however far it stands in. */
 const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
+/**
+ * The start or end tag of a raw element, whose content CommonMark keeps as
+ * written. Group 1 is the slash of an end tag, group 2 the name, group 3
+ * what closes an end tag.
+ */
+const RAW_TAG = /<(\/?)(pre|script|style|textarea)(?![A-Za-z0-9-])(\s*>)?/gi;
+
+/** A reason to print beside each document that `blocksInDoubt` names. */
+export const SET_ASIDE_REASON = "set aside, because its code blocks may be read differently from CommonMark";
+
+/** The warning an audit prints for a document it set aside, with the path made safe to print. */
+export function setAsideWarning(path: string): string {
+  return `warning: ${SET_ASIDE_REASON}: ${safePath(path)}`;
+}
 
 /**
  * Whether `parse.ts` and CommonMark may disagree about where this
- * document's fenced code blocks are, for one of two known reasons.
+ * document's code blocks are, for one of three known reasons.
  *
  * - A fence run follows the end of a comment, a processing instruction or a
  *   declaration on the same line, such as `<!-- c -->~~~`. `parse.ts` sets
@@ -26,6 +41,11 @@ const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
  * - Front matter is read and holds a line shaped like a fence. CommonMark
  *   has no front matter, so it reads that line as a fence that runs on into
  *   the document.
+ * - A raw element such as `<pre>` meets the end tag of another raw element,
+ *   such as `</style>`, or its own end tag with space before the `>`.
+ *   CommonMark ends the HTML block at any of the four end tags written
+ *   exactly. `parse.ts` holds the element open to its own end tag, spaced
+ *   or not. A fence between the two ends is read by one and not the other.
  *
  * It matches more than these two forms, so it can cost findings, but it
  * never decides that a document is safe when one of the forms is present.
@@ -50,7 +70,18 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
     if (range !== null && lines.slice(range.start + 1, range.end).some(line => FENCE_SHAPED.test(line))) return true;
   }
   let angleClosed = false;
+  // The raw element held open, by its name in lower case, or null.
+  let raw: string | null = null;
   for (const line of lines) {
+    for (const [, slash, name, closing] of line.matchAll(RAW_TAG)) {
+      const element = (name ?? "").toLowerCase();
+      if (slash === "") {
+        raw ??= element;
+      } else if (raw !== null && closing !== undefined) {
+        if (element !== raw || closing !== ">") return true;
+        raw = null;
+      }
+    }
     if (FENCE_AFTER_CLOSE.test(line)) return true;
     const opened = angleClosed ? 0 : line.search(ANGLE_CLOSED_OPEN);
     if (opened !== -1) {
