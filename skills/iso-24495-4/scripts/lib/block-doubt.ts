@@ -49,11 +49,11 @@ export function setAsideWarning(path: string): string {
  * - Front matter is read and holds a line shaped like a fence, however far
  *   it stands in. CommonMark has no front matter, so it may read that line
  *   as a fence.
- * - Some raw element start tag, such as `<pre>`, wherever it stands, is
- *   followed by a raw end tag written exactly, of any raw element, on a
- *   different line from the first of its own end tag, spaced or not. Either
- *   may be missing. CommonMark ends the HTML block at the first, and
- *   `parse.ts` at the second.
+ * - Some raw element start tag, such as `<pre>`, wherever it stands: the
+ *   first line after it holding any raw element's exact end tag is not the
+ *   first line holding its own end tag, spaced or not. Either may be
+ *   missing. CommonMark ends the HTML block at the first, and `parse.ts`
+ *   at the second.
  *
  * Each condition is broader than the disagreement it stands for, so it can
  * cost findings, as with a start tag in inline code. The text is read a
