@@ -1167,4 +1167,19 @@ describe("a version whose fences parse.ts and CommonMark may pair differently", 
     expect(compareVersions(before, frontMatter, null).after).toEqual([]);
     expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after.length).toBeGreaterThan(0);
   });
+
+  test("names each version it set aside, and prints not compared in place of the counts", () => {
+    const reason = "set aside, because its code blocks may be read differently from CommonMark";
+    const paths = { before: "old.md", after: "new.md", authorText: "author.md" };
+    expect(compareVersions(before, swapped, null).setAside).toBeUndefined();
+    expect(compareVersions(doubtful, swapped, doubtful).setAside).toEqual(["before", "author"]);
+    expect(compareVersions(before, doubtful, null).setAside).toEqual(["after"]);
+    const refused = compareVersions(doubtful, swapped, doubtful);
+    const printed = formatComparison(refused, paths);
+    expect(printed).toContain(`Not compared: the original \`old.md\` was ${reason}.`);
+    expect(printed).toContain(`Not compared: the author's wording \`author.md\` was ${reason}.`);
+    expect(printed).not.toContain("Kept 0");
+    expect(comparisonReport(refused, paths).notCompared).toEqual([{ version: "before", path: "old.md", reason }, { version: "authorText", path: "author.md", reason }]);
+    expect(comparisonReport(compareVersions(before, swapped, null), paths).notCompared).toBeUndefined();
+  });
 });

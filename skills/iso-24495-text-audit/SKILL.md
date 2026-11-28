@@ -25,9 +25,11 @@ The `prose-enumeration` rule flags three or more distinct ranks in a prose block
 
 The audit reads Markdown as written and does not interpret raw HTML. It sets HTML tags aside and reads the text between them, even where GitHub would hide or change that text.
 
-The audit sets aside a document whose code blocks it may read differently from CommonMark, and reads none of it. There are three such shapes. One is a fence straight after a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter. The last is a raw element, such as pre, closed by the end tag of another, such as style, or by its own end tag with a space inside.
+The audit sets aside a document that meets one of three conditions on its plain text, each a known way for it to read code blocks differently from CommonMark. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter, which CommonMark may read as a fence. The last is a raw element start tag, such as pre, followed by any raw element's exact end tag on another line than its own first end tag.
 
-Each set-aside file is named on standard error with that reason and listed under `setAside` in the `--json` report. It counts as a skipped entry, not as a file read, and the exit code does not change. The Jev routes plan it no request. The check is broad, so it also sets aside a document where a match sits inside code, or a quoted fence anywhere below a declaration or processing instruction. With `--before`, when any version holds such a shape, every version is compared as holding no text.
+A set-aside document gets no finding. Each set-aside file is named on standard error with the reason, and listed under `setAside` in the `--json` report. It counts as a skipped entry, not a file read, and the exit code does not change. The Jev routes plan it no request. With `--before`, a comparison with any such version compares nothing, names each such version and its reason, and lists them under `notCompared`.
+
+The conditions are broad, so some documents that only resemble them are set aside too, such as one with a raw element start tag in inline code. They are not every way the two readers differ, and issue #95 records others.
 
 ## Markdown layout recognition
 

@@ -1417,3 +1417,51 @@ test("every route sets a doubtful document aside by name, counts it as skipped, 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("a send whose every document is set aside makes no transport call and says why", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-set-aside-send-"));
+  try {
+    writeFileSync(join(directory, "doubt.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n");
+    let sent = 0;
+    let scheduled = 0;
+    const out: string[] = [];
+    const err: string[] = [];
+    const dependencies: WiredDependencies = {
+      env: { TYPESAFE_API_KEY: "key" }, now: () => new Date("2026-10-03T17:00:00Z"),
+      terminal: { inputIsTTY: true, outputIsTTY: true, prompt: async () => "yes" },
+      client: { fetch: async () => {
+        sent++;
+        return Response.json({});
+      }, clock: { schedule: () => {
+        scheduled++;
+        return () => {};
+      } }, sleep: async () => {} },
+      writeLog: () => {},
+    };
+    const exit = await runAuditCli("design", ["bun", "cli", directory, "--project-dir", directory, "--send", "--yes"], text => out.push(text), text => err.push(text), dependencies);
+    expect([sent, scheduled]).toEqual([0, 0]);
+    expect(err.join("\n")).toContain("warning: set aside, because its code blocks may be read differently from CommonMark:");
+    expect(exit).toBe(0);
+    expect(err).toContain("Every selected document was set aside, so no request was sent.");
+    expect(out.join("\n")).toContain("Total: 0 requests");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a comparison whose original is set aside names it and the reason, and compares nothing", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "text-set-aside-before-"));
+  try {
+    writeFileSync(join(directory, "old.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nIntro words here.\n");
+    writeFileSync(join(directory, "new.md"), "# T\n\nVersion 1.0\n\nIntro words here.\n");
+    const out: string[] = [];
+    const exit = await runTextCli(["bun", "cli", join(directory, "new.md"), "--before", join(directory, "old.md"), "--project-dir", directory, "--json", join(directory, "report.json")], text => out.push(text), () => {});
+    expect(exit).toBe(0);
+    expect(out.join("\n")).toContain("Not compared: the original `old.md` was set aside, because its code blocks may be read differently from CommonMark.");
+    expect(out.join("\n")).not.toContain("Kept 0");
+    const report = JSON.parse(readFileSync(join(directory, "report.json"), "utf8"));
+    expect(report.restructure.notCompared).toEqual([{ version: "before", path: "old.md", reason: "set aside, because its code blocks may be read differently from CommonMark" }]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

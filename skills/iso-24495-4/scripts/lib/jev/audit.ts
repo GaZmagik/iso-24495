@@ -223,6 +223,10 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
     stderr("The selected content could not be rechecked. Nothing was sent.");
     return 1;
   }
+  // A set-aside document has no plan, so a selection of nothing else asks nothing.
+  if (selection.documents.length === 0 && (selection.mechanical.setAside?.length ?? 0) > 0) {
+    stderr("Every selected document was set aside, so no request was sent.");
+  }
   let ask: ReturnType<typeof createAsk>;
   try {
     ask = createAsk((dependencies.env ?? process.env).TYPESAFE_API_KEY ?? "", dependencies.client);
