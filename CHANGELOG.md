@@ -31,6 +31,7 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 
 ### Known limits
 
+- **Some documents are set aside.** Three conditions on a document's plain text go with this engine reading code blocks differently from CommonMark. They are a fence after a comment, instruction or declaration, a fence-shaped line in front matter, and a raw element whose end tags the two readers place on different lines. Every audit names such a document and the reason, gives it no finding, and plans it no Jev request. The conditions are broad and do not cover every difference, as issue #95 records, and none of 822 third-party Markdown files or this repository's own documents meets one.
 - **Historical cluster evidence.** Bounds describe agreement for protocol cluster representatives, assuming independent clusters. They are neither per-block reliability nor a document-level success probability.
 - **Recognition remains unmeasured.** Raw HTML structure and custom anchors are unsupported. Badge alternative text can be stale, and external versioning can cause advisory false positives.
 - **Service details remain unverified.** Pricing, retention and live transport behaviour were not checked. Findings remain proxies rather than ISO judgements.

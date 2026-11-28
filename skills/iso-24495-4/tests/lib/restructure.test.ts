@@ -1150,3 +1150,36 @@ describe("matching takes time in proportion to the units", () => {
     expect(run.stdout.toString().trim()).toBe("1000000");
   }, 2 * CHILD_LIMIT_MS);
 });
+
+describe("a version whose fences parse.ts and CommonMark may pair differently", () => {
+  const before = "# T\n\nIntro words here.\n\n## Steps\n\nStep one is here.\n\nStep two is here.\n";
+  const swapped = "# T\n\nIntro words here.\n\n## Steps\n\nStep two is here.\n\nStep one is here.\n";
+  // commonmark.js renders everything below the second fence as code.
+  const doubtful = "# T\n\n<!-- c -->~~~\n\n~~~\n\nIntro words here.\n\n## Steps\n\nStep two is here.\n\nStep one is here.\n";
+
+  test("is compared as no units at all, so nothing is reported moved, dropped or added", () => {
+    expect(compareVersions(before, swapped, null).moved).toHaveLength(1);
+    for (const [one, two, author] of [[before, doubtful, null], [doubtful, before, null], [before, swapped, doubtful]] as const) {
+      const comparison = compareVersions(one, two, author);
+      expect([comparison.before, comparison.after, comparison.author, comparison.moved, comparison.dropped, comparison.added]).toEqual([[], [], [], [], [], []]);
+    }
+    const frontMatter = "---\nnote: |\n  ~~~\n---\n\n" + swapped;
+    expect(compareVersions(before, frontMatter, null).after).toEqual([]);
+    expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after.length).toBeGreaterThan(0);
+  });
+
+  test("names each version it set aside, and prints not compared in place of the counts", () => {
+    const reason = "set aside, because its code blocks may be read differently from CommonMark";
+    const paths = { before: "old.md", after: "new.md", authorText: "author.md" };
+    expect(compareVersions(before, swapped, null).setAside).toBeUndefined();
+    expect(compareVersions(doubtful, swapped, doubtful).setAside).toEqual(["before", "author"]);
+    expect(compareVersions(before, doubtful, null).setAside).toEqual(["after"]);
+    const refused = compareVersions(doubtful, swapped, doubtful);
+    const printed = formatComparison(refused, paths);
+    expect(printed).toContain(`Not compared: the original \`old.md\` was ${reason}.`);
+    expect(printed).toContain(`Not compared: the author's wording \`author.md\` was ${reason}.`);
+    expect(printed).not.toContain("Kept 0");
+    expect(comparisonReport(refused, paths).notCompared).toEqual([{ version: "before", path: "old.md", reason }, { version: "authorText", path: "author.md", reason }]);
+    expect(comparisonReport(compareVersions(before, swapped, null), paths).notCompared).toBeUndefined();
+  });
+});

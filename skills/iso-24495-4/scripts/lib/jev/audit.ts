@@ -4,6 +4,7 @@ import { auditText, configHash, isAuditedDocument, listTextFiles, projectAcronym
 import { CHECKLIST } from "../checklist.ts";
 import { checklistReading, formatChecklistReading, type RunFacts } from "../checklist-reading.ts";
 import { frontMatterRange, toLines } from "../parse.ts";
+import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "../block-doubt.ts";
 import type { Findings } from "../types.ts";
 import { calibrationEvidence, MODEL, sha256, validateCalibration, type GateEvidence } from "./catalogue.ts";
 import { createAsk, JevError, type Ask, type ClientOptions } from "./client.ts";
@@ -169,8 +170,9 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
     stderr("The selected path could not be read or is not a supported document.");
     return 1;
   }
+  const setAside = new Set(selection.mechanical.setAside?.map(entry => entry.path));
   for (const path of selection.skipped) {
-    stderr(skippedEntryWarning(path));
+    stderr(setAside.has(relative(resolve(args.projectDir), path).replaceAll("\\", "/")) ? setAsideWarning(path) : skippedEntryWarning(path));
   }
   for (const document of selection.documents) {
     if (document.refusal !== undefined) stderr(`warning: not sent: ${safePath(document.file)}: ${document.refusal}`);
@@ -220,6 +222,13 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
   } catch {
     stderr("The selected content could not be rechecked. Nothing was sent.");
     return 1;
+  }
+  // A set-aside or skipped entry has no plan, so a selection with no remaining document asks nothing.
+  const setAsideCount = selection.mechanical.setAside?.length ?? 0;
+  if (selection.documents.length === 0 && setAsideCount > 0) {
+    stderr(setAsideCount === selection.skipped.length
+      ? "Every selected document was set aside, so no request was sent."
+      : "Every selected document was set aside or skipped, so no request was sent.");
   }
   let ask: ReturnType<typeof createAsk>;
   try {
@@ -303,7 +312,10 @@ async function worker(queue: Queue, ask: Ask, includeText: boolean, report: JevR
  *     findings are kept. `skipped` holds every entry passed over. A target that is
  *     itself a symbolic link is skipped and not read, so `skipped` names it
  *     and every other list is empty. A directory with no supported file
- *     returns empty lists.
+ *     returns empty lists. A document that `blocksInDoubt` names, with
+ *     front matter read as the plan reads it, is set aside: it joins
+ *     `skipped` and `mechanical.setAside`, with no plan, no request and
+ *     no finding, and is not in `paths`.
  * @throws The file system error when the target does not exist or a selected
  *     directory cannot be listed. An `Error` when a selected file has an
  *     unsupported ending or cannot be read. A file that cannot be read inside
@@ -333,6 +345,12 @@ export function selectDocuments(target: string, projectDir: string, mode: "text"
       continue;
     }
     const file = relative(project, path).replaceAll("\\", "/");
+    // Read with front matter, as the plan reads it, so no request is planned on a doubtful reading.
+    if (blocksInDoubt(text)) {
+      skipped.push(path);
+      (selection.mechanical.setAside ??= []).push({ path: file, reason: SET_ASIDE_REASON });
+      continue;
+    }
     selection.paths.push(path);
     const markdown = /\.(?:md|markdown)$/i.test(path);
     const violations = auditText(text, { knownAcronyms, fileName: path, frontMatter, markdown });

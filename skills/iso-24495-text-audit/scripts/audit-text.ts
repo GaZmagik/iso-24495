@@ -15,6 +15,7 @@ import { safeCell, safePathCell, skippedEntryWarning } from "../../iso-24495-4/s
 import type { Reading } from "../../iso-24495-4/scripts/lib/parse.ts";
 import type { Findings } from "../../iso-24495-4/scripts/lib/types.ts";
 import { runAuditCli, type AuditDependencies } from "../../iso-24495-4/scripts/lib/jev/audit.ts";
+import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "../../iso-24495-4/scripts/lib/block-doubt.ts";
 
 /** The options the plain text audit takes, as its refusals list them. */
 const TEXT_OPTIONS = new Set(["--json", "--project-dir", "--no-front-matter", "--before", "--author-text"]);
@@ -150,8 +151,9 @@ export function runCli(
       return 1;
     }
     const findings = auditTarget(target, projectDir, readFileSync, { frontMatter });
+    const setAside = new Set(findings.setAside?.map(entry => entry.path));
     for (const path of findings.skipped) {
-      stderr(skippedEntryWarning(path));
+      stderr(setAside.has(displayPath(path, resolve(projectDir))) ? setAsideWarning(path) : skippedEntryWarning(path));
     }
     // The plain audit takes no Jev route, sends nothing and refuses no
     // document. Of what a run can meet, the Markdown need depends on the files
@@ -356,6 +358,11 @@ export function auditTarget(
     }
     // Read by name: a spread would miss a property that is inherited or not enumerable.
     const frontMatter = reading.frontMatter;
+    if (blocksInDoubt(text, frontMatter === undefined ? {} : { frontMatter })) {
+      skipped.push(path);
+      (findings.setAside ??= []).push({ path: displayPath(path, absoluteProject), reason: SET_ASIDE_REASON });
+      continue;
+    }
     const violations = auditText(text, { ...(frontMatter === undefined ? {} : { frontMatter }), knownAcronyms, fileName: path, markdown: /\.(?:md|markdown)$/i.test(path) });
     findings.files[displayPath(path, absoluteProject)] = { violations };
     for (const violation of violations) {

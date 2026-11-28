@@ -137,4 +137,5 @@ The words never include the service's reply or the key. An unexpected error prin
 - **Request report locations:** Create a report only when the user requests one and names its path.
 - **Keep decisions qualified:** Findings are proxies, not ISO judgements or document approval.
 - **State the scope:** The audit covers purpose, colour, a title and the text audit's offline rules. Never present it as a full Part 5 audit.
+- **Expect set-aside documents:** A document that meets one of the text audit's three conditions is named with the reason and counted as skipped. It gets no local, offline or Jev finding and no request. Other differences from CommonMark remain, as issue #95 records.
 - **Interpret with Part 5:** Use `iso-24495-5`, whose standard is an unpublished draft, when discussing document design.
