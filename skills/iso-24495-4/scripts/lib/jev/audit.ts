@@ -223,9 +223,12 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
     stderr("The selected content could not be rechecked. Nothing was sent.");
     return 1;
   }
-  // A set-aside document has no plan, so a selection of nothing else asks nothing.
-  if (selection.documents.length === 0 && (selection.mechanical.setAside?.length ?? 0) > 0) {
-    stderr("Every selected document was set aside, so no request was sent.");
+  // A set-aside or skipped entry has no plan, so a selection with no remaining document asks nothing.
+  const setAsideCount = selection.mechanical.setAside?.length ?? 0;
+  if (selection.documents.length === 0 && setAsideCount > 0) {
+    stderr(setAsideCount === selection.skipped.length
+      ? "Every selected document was set aside, so no request was sent."
+      : "Every selected document was set aside or skipped, so no request was sent.");
   }
   let ask: ReturnType<typeof createAsk>;
   try {

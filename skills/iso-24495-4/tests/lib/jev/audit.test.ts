@@ -1449,6 +1449,81 @@ test("a send whose every document is set aside makes no transport call and says 
   }
 });
 
+test("a send with a set-aside document and an unreadable one does not claim every document was set aside", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-mixed-skip-send-"));
+  try {
+    const aside = join(directory, "aside.md");
+    const locked = join(directory, "locked.md");
+    const setAsideText = "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n";
+    writeFileSync(aside, setAsideText);
+    writeFileSync(locked, "# T\n\nVersion 1.0\n\nWords.\n");
+    for (const mode of ["design", "text"] as const) {
+      let sent = 0;
+      let scheduled = 0;
+      const out: string[] = [];
+      const err: string[] = [];
+      const dependencies: WiredDependencies = {
+        env: { TYPESAFE_API_KEY: "key" }, now: () => new Date("2026-10-03T17:00:00Z"),
+        terminal: { inputIsTTY: false, outputIsTTY: false, prompt: async () => "no" },
+        client: { fetch: async () => {
+          sent++;
+          return Response.json({});
+        }, clock: { schedule: () => {
+          scheduled++;
+          return () => {};
+        } }, sleep: async () => {} },
+        read: (path, encoding) => {
+          if (path === locked) throw new Error();
+          return readFileSync(path, encoding);
+        },
+        writeLog: () => {},
+      };
+      const argv = ["bun", "cli", directory, "--project-dir", directory, ...(mode === "text" ? ["--jev"] : []), "--send", "--yes"];
+      const exit = mode === "text"
+        ? await runTextCli(argv, text => out.push(text), text => err.push(text), dependencies)
+        : await runDesignCli(argv, text => out.push(text), text => err.push(text), dependencies);
+      expect(exit, mode).toBe(0);
+      expect([sent, scheduled], mode).toEqual([0, 0]);
+      expect(err.join("\n"), mode).toContain("warning: set aside, because its code blocks may be read differently from CommonMark:");
+      expect(err.join("\n"), mode).toContain("warning: skipped unreadable entry:");
+      expect(err, mode).not.toContain("Every selected document was set aside, so no request was sent.");
+      expect(err, mode).toContain("Every selected document was set aside or skipped, so no request was sent.");
+      expect(out.join("\n"), mode).toContain("Total: 0 requests");
+    }
+    // Control: when both documents are set aside and none is unreadable, the stricter sentence holds on both routes.
+    writeFileSync(locked, setAsideText);
+    for (const mode of ["design", "text"] as const) {
+      let sent = 0;
+      let scheduled = 0;
+      const out: string[] = [];
+      const err: string[] = [];
+      const dependencies: WiredDependencies = {
+        env: { TYPESAFE_API_KEY: "key" }, now: () => new Date("2026-10-03T17:00:00Z"),
+        terminal: { inputIsTTY: false, outputIsTTY: false, prompt: async () => "no" },
+        client: { fetch: async () => {
+          sent++;
+          return Response.json({});
+        }, clock: { schedule: () => {
+          scheduled++;
+          return () => {};
+        } }, sleep: async () => {} },
+        writeLog: () => {},
+      };
+      const argv = ["bun", "cli", directory, "--project-dir", directory, ...(mode === "text" ? ["--jev"] : []), "--send", "--yes"];
+      const exit = mode === "text"
+        ? await runTextCli(argv, text => out.push(text), text => err.push(text), dependencies)
+        : await runDesignCli(argv, text => out.push(text), text => err.push(text), dependencies);
+      expect(exit, mode).toBe(0);
+      expect([sent, scheduled], mode).toEqual([0, 0]);
+      expect(err, mode).toContain("Every selected document was set aside, so no request was sent.");
+      expect(err, mode).not.toContain("Every selected document was set aside or skipped, so no request was sent.");
+      expect(out.join("\n"), mode).toContain("Total: 0 requests");
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("a comparison whose original is set aside names it and the reason, and compares nothing", async () => {
   const directory = mkdtempSync(join(tmpdir(), "text-set-aside-before-"));
   try {
