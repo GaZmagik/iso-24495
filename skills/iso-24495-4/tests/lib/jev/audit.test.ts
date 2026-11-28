@@ -1398,17 +1398,17 @@ test("every route sets a doubtful document aside by name, counts it as skipped, 
     expect(selected.documents.map(document => document.file)).toEqual(["plain.md"]);
     expect(selected.skipped).toEqual([join(directory, "doubt.md")]);
     expect(selected.mechanical.setAside).toEqual([{ path: "doubt.md", reason }]);
-    for (const [run, argv] of [
-      [runTextCli, ["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "text.json")]],
-      [runTextCli, ["bun", "cli", directory, "--jev-preview", "--project-dir", directory]],
-      [runDesignCli, ["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "design.json")]],
-    ] as const) {
-      const out: string[] = [];
-      const err: string[] = [];
-      expect(await run([...argv], text => out.push(text), text => err.push(text))).toBe(0);
-      expect(err.join("\n")).toContain(`warning: ${reason}:`);
-      expect(out.join("\n")).not.toContain("doubt.md: 1 eligible");
-    }
+    const out: string[] = [];
+    const err: string[] = [];
+    const exits = [
+      await runTextCli(["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "text.json")], text => out.push(text), text => err.push(text)),
+      await runTextCli(["bun", "cli", directory, "--jev-preview", "--project-dir", directory], text => out.push(text), text => err.push(text)),
+      await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--json", join(directory, "design.json")], text => out.push(text), text => err.push(text)),
+    ];
+    expect(exits).toEqual([0, 0, 0]);
+    // One warning from each of the three runs.
+    expect(err.filter(line => line.startsWith(`warning: ${reason}:`))).toHaveLength(3);
+    expect(out.join("\n")).not.toContain("doubt.md: 1 eligible");
     const text = JSON.parse(readFileSync(join(directory, "text.json"), "utf8"));
     expect([Object.keys(text.files), text.skipped.length, text.setAside]).toEqual([["plain.md"], 1, [{ path: "doubt.md", reason }]]);
     const design = JSON.parse(readFileSync(join(directory, "design.json"), "utf8"));
