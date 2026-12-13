@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { runCli as runDesignCli } from "../../../iso-24495-design-audit/scripts/design-audit.ts";
 import { runCli as runTextCli } from "../../../iso-24495-text-audit/scripts/audit-text.ts";
 import { DISCLOSURE_VERSION, formatPlan, selectDocuments, type AuditDependencies, type AuditLog } from "../../scripts/lib/jev/audit.ts";
-import { MODEL } from "../../scripts/lib/jev/catalogue.ts";
+import { buildRequest, MODEL } from "../../scripts/lib/jev/catalogue.ts";
 import { CHECKLIST, type ChecklistItem, type Clause, type ClauseState, type Need } from "../../scripts/lib/checklist.ts";
 import { checklistReading, formatChecklistReading, type ChecklistReading, type RunFacts } from "../../scripts/lib/checklist-reading.ts";
 
@@ -79,7 +79,7 @@ describe("the tool reading counts every clause of the registry", () => {
     const reading = checklistReading(CHECKLIST, PLAIN_MARKDOWN);
     expect(reading.clauses).toBe(64);
     expect(reading.reading).toBe("0.41");
-    expect(reading.tool).toEqual({ fault: 26, passOnly: 1, needsTwoVersions: 7, notCheckable: 1, notRead: 29 });
+    expect(reading.tool).toEqual({ fault: 26, advisory: 1, needsTwoVersions: 7, notCheckable: 1, notRead: 29 });
   });
 
   test("the tool reading is the same whatever the run", () => {
@@ -107,11 +107,11 @@ describe("the tool reading counts every clause of the registry", () => {
 
   test("each state is counted on its own", () => {
     const reading = checklistReading(registry([
-      { state: "fault" }, { state: "pass-only" }, { state: "pass-only" }, { state: "needs-two-versions" },
+      { state: "fault" }, { state: "advisory" }, { state: "advisory" }, { state: "needs-two-versions" },
       { state: "needs-two-versions" }, { state: "needs-two-versions" }, { state: "not-checkable" }, { state: "not-read" },
     ]), PLAIN_MARKDOWN);
     expect(reading.clauses).toBe(8);
-    expect(reading.tool).toEqual({ fault: 1, passOnly: 2, needsTwoVersions: 3, notCheckable: 1, notRead: 1 });
+    expect(reading.tool).toEqual({ fault: 1, advisory: 2, needsTwoVersions: 3, notCheckable: 1, notRead: 1 });
   });
 
   test("a registry with no clause has no reading", () => {
@@ -120,17 +120,17 @@ describe("the tool reading counts every clause of the registry", () => {
 });
 
 describe("the this-run reading uses the fault clauses whose needs the run meets", () => {
-  test("a plain text audit of a Markdown file uses 16, and leaves the title and purpose to the Jev route", () => {
+  test("a plain text audit of Markdown uses 17 clauses, including the title check", () => {
     const reading = checklistReading(CHECKLIST, PLAIN_MARKDOWN);
-    expect(reading.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15f", "17a", "19b", "19d", "25a"]);
-    expect(unmet(PLAIN_MARKDOWN)).toEqual([["15a", ["jev-route"]], ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
+    expect(reading.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15a", "15f", "17a", "19b", "19d", "25a"]);
+    expect(unmet(PLAIN_MARKDOWN)).toEqual([["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
   });
 
   test("a .txt file meets no Markdown need", () => {
     const facts = run({ markdownFiles: 0 });
     expect(checklistReading(CHECKLIST, facts).run.used).toEqual(NEED_NOTHING);
     expect(unmet(facts)).toEqual([
-      ["3a", ["markdown"]], ["3b", ["markdown"]], ["8a", ["markdown"]], ["8c", ["markdown"]], ["9b", ["markdown"]], ["15a", ["markdown", "jev-route"]],
+      ["3a", ["markdown"]], ["3b", ["markdown"]], ["8a", ["markdown"]], ["8c", ["markdown"]], ["9b", ["markdown"]], ["15a", ["markdown"]],
       ["15c", ["markdown", "jev-route", "send"]], ["15d", ["markdown", "jev-route", "send"]], ["15f", ["markdown"]], ["17a", ["markdown"]], ["19d", ["markdown"]], ...BEFORE_UNMET,
     ]);
   });
@@ -138,16 +138,17 @@ describe("the this-run reading uses the fault clauses whose needs the run meets"
   test("the text audit meets the Jev route with --jev-preview, or with --jev and --send together", () => {
     expect(unmet(run({ jevPreview: true }))).toEqual([["15c", ["send"]], ["15d", ["send"]], ...BEFORE_UNMET]);
     expect(unmet(run({ jev: true, send: true }))).toEqual(BEFORE_UNMET);
-    expect(unmet(run({ jev: true }))).toEqual([["15a", ["jev-route"]], ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
+    expect(unmet(run({ jev: true }))).toEqual([["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
   });
 
   test("the text audit meets no send with --send alone, or with --send beside --jev-preview", () => {
-    expect(unmet(run({ send: true }))).toEqual([["15a", ["jev-route"]], ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
+    expect(unmet(run({ send: true }))).toEqual([["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ...BEFORE_UNMET]);
     expect(unmet(run({ jevPreview: true, send: true }))).toEqual([["15c", ["send"]], ["15d", ["send"]], ...BEFORE_UNMET]);
   });
 
-  test("the design audit always meets the Jev route, and meets a send with --send", () => {
-    expect(unmet(run({ mode: "design" }))).toEqual([["15c", ["send"]], ["15d", ["send"]], ...BEFORE_UNMET]);
+  test("the design audit uses the Jev route with an explicit preview or send", () => {
+    expect(unmet(run({ mode: "design" }))).toEqual(unmet(PLAIN_MARKDOWN));
+    expect(unmet(run({ mode: "design", jevPreview: true }))).toEqual([["15c", ["send"]], ["15d", ["send"]], ...BEFORE_UNMET]);
     expect(unmet(run({ mode: "design", send: true }))).toEqual(BEFORE_UNMET);
     expect(checklistReading(CHECKLIST, run({ mode: "design", send: true })).run.used)
       .toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15a", "15c", "15d", "15f", "17a", "19b", "19d", "25a"]);
@@ -155,9 +156,9 @@ describe("the this-run reading uses the fault clauses whose needs the run meets"
 
   test("the plain text audit given --before uses the seven clauses that need the original version", () => {
     const reading = checklistReading(CHECKLIST, run({ before: true }));
-    expect(reading.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15f", "17a", "19b", "19d", "20a", "20b", "21a", "21b", "22a", "23a", "23b", "25a"]);
-    expect(unmet(run({ before: true }))).toEqual([["15a", ["jev-route"]], ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]]]);
-    expect(formatted(CHECKLIST, run({ before: true })).split("\n")[1]).toBe("This run was set to use 23 of the 26. 1 needs the Jev route. 2 need the Jev route and --send.");
+    expect(reading.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15a", "15f", "17a", "19b", "19d", "20a", "20b", "21a", "21b", "22a", "23a", "23b", "25a"]);
+    expect(unmet(run({ before: true }))).toEqual([["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]]]);
+    expect(formatted(CHECKLIST, run({ before: true })).split("\n")[1]).toBe("This run was set to use 24 of the 26. 2 need the Jev route and --send.");
     expect(checklistReading(CHECKLIST, run({ before: true, markdownFiles: 0 })).run.used).toEqual(["1a", "6a", "12a", "12b", "12c", "13b", "19b", "20a", "20b", "21a", "21b", "22a", "23a", "23b", "25a"]);
   });
 
@@ -174,7 +175,7 @@ describe("the this-run reading uses the fault clauses whose needs the run meets"
   });
 
   test("a clause in another state is neither used nor listed as not used, whatever its needs", () => {
-    const probe = registry([{ state: "pass-only", needs: ["send"] }, { state: "not-read" }, { state: "fault" }]);
+    const probe = registry([{ state: "advisory", needs: ["send"] }, { state: "not-read" }, { state: "fault" }]);
     expect(checklistReading(probe, PLAIN_MARKDOWN).run).toEqual({ used: ["1c"], notUsed: [], filesNotReached: 0, documentsNotSent: 0 });
   });
 });
@@ -182,11 +183,11 @@ describe("the this-run reading uses the fault clauses whose needs the run meets"
 describe("front matter read as text, a mixed selection and a refused document each change line 2", () => {
   test("front matter read as text leaves the version or date clause unused", () => {
     expect(unmet(run({ frontMatter: false }))).toEqual([
-      ["15a", ["jev-route"]], ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ["15f", ["front-matter"]], ...BEFORE_UNMET,
+      ["15c", ["jev-route", "send"]], ["15d", ["jev-route", "send"]], ["15f", ["front-matter"]], ...BEFORE_UNMET,
     ]);
     expect(unmet(run({ frontMatter: false, markdownFiles: 0 })).find(entry => entry[0] === "15f")).toEqual(["15f", ["markdown", "front-matter"]]);
     expect(formatted(CHECKLIST, run({ frontMatter: false })).split("\n")[1])
-      .toBe("This run was set to use 15 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 1 needs front matter to be read. 7 need the original version.");
+      .toBe("This run was set to use 16 of the 26. 2 need the Jev route and --send. 1 needs front matter to be read. 7 need the original version.");
   });
 
   test("a selection of Markdown and other files names the files the Markdown clauses do not reach", () => {
@@ -194,7 +195,7 @@ describe("front matter read as text, a mixed selection and a refused document ea
     expect(mixed.run.filesNotReached).toBe(2);
     expect(mixed.run.used).toEqual(checklistReading(CHECKLIST, PLAIN_MARKDOWN).run.used);
     expect(formatChecklistReading(mixed, CHECKLIST).split("\n")[1])
-      .toBe("This run was set to use 16 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 7 need the original version. 2 selected files are not Markdown, so the 8 that need a Markdown file do not reach them.");
+      .toBe("This run was set to use 17 of the 26. 2 need the Jev route and --send. 7 need the original version. 2 selected files are not Markdown, so the 9 that need a Markdown file do not reach them.");
     expect(formatted(CHECKLIST, run({ mode: "design", send: true, files: 2, markdownFiles: 1 })).split("\n")[1])
       .toBe("This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not Markdown, so the 11 that need a Markdown file do not reach it.");
   });
@@ -209,18 +210,27 @@ describe("front matter read as text, a mixed selection and a refused document ea
   });
 
   test("a refused document names the files the Jev route clauses do not reach, and never says all", () => {
-    const preview = checklistReading(CHECKLIST, run({ mode: "design", refused: 1 }));
+    const preview = checklistReading(CHECKLIST, run({ mode: "design", jevPreview: true, refused: 1 }));
     expect(preview.run.documentsNotSent).toBe(1);
     expect(formatChecklistReading(preview, CHECKLIST).split("\n")[1])
-      .toBe("This run was set to use 17 of the 26. 2 need --send. 7 need the original version. 1 selected file is not sent because of its front matter, so the 1 that needs the Jev route does not reach it.");
+      .toBe("This run was set to use 17 of the 26. 2 need --send. 7 need the original version.");
     expect(formatted(CHECKLIST, run({ mode: "design", send: true, files: 2, markdownFiles: 2, refused: 2 })).split("\n")[1])
-      .toBe("This run was set to use 19 of the 26. 7 need the original version. 2 selected files are not sent because of their front matter, so the 3 that need the Jev route do not reach them.");
+      .toBe("This run was set to use 19 of the 26. 7 need the original version. 2 selected files are not sent because of their front matter, so the 2 that need the Jev route do not reach them.");
+  });
+
+  test("one checklist clause can miss a plain file and a refused Markdown file", () => {
+    const single = registry([{ state: "fault", needs: ["markdown", "jev-route"] }]);
+    const facts = run({ jevPreview: true, files: 3, markdownFiles: 2, refused: 1 });
+    expect(formatted(single, facts)).toContain(
+      "1 selected file is not Markdown, so the 1 that needs a Markdown file does not reach it. "
+      + "1 selected file is not sent because of its front matter, so the 1 that needs the Jev route does not reach it.",
+    );
   });
 
   test("a refused document beside a .txt file in a text Jev run names both", () => {
     expect(formatted(CHECKLIST, run({ jev: true, send: true, files: 3, markdownFiles: 2, refused: 1 })).split("\n")[1])
       .toBe("This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not Markdown, so the 11 that need a Markdown file do not reach it. "
-        + "1 selected file is not sent because of its front matter, so the 3 that need the Jev route do not reach it.");
+        + "1 selected file is not sent because of its front matter, so the 2 that need the Jev route do not reach it.");
   });
 
   test("no sentence names files that no used clause would reach", () => {
@@ -265,8 +275,8 @@ describe("the printed reading is four lines in plain words", () => {
   test("a plain text audit of a Markdown file", () => {
     expect(formatted(CHECKLIST, PLAIN_MARKDOWN).split("\n")).toEqual([
       "Part 5 checklist reading: checks can report a fault on 26 of 64 clauses (0.41), each within recorded limits.",
-      "This run was set to use 16 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 7 need the original version.",
-      "Of the other 38 clauses: 1 can only pass, 7 need the original version and have no check yet, 1 is a judgement, 29 are not read.",
+      "This run was set to use 17 of the 26. 2 need the Jev route and --send. 7 need the original version.",
+      "Of the other 38 clauses: 1 prompts for review, 7 need the original version and have no check yet, 1 is a judgement, 29 are not read.",
       "This reading shows what the audit reads. It does not measure the document.",
     ]);
   });
@@ -278,33 +288,33 @@ describe("the printed reading is four lines in plain words", () => {
 
   test("unused clauses are grouped by what they still need, in the order they first appear", () => {
     expect(formatted(CHECKLIST, run({ markdownFiles: 0 })).split("\n")[1])
-      .toBe("This run was set to use 8 of the 26. 8 need a Markdown file. 1 needs a Markdown file and the Jev route. 2 need a Markdown file, the Jev route and --send. 7 need the original version.");
+      .toBe("This run was set to use 8 of the 26. 9 need a Markdown file. 2 need a Markdown file, the Jev route and --send. 7 need the original version.");
     const probe = registry([{ state: "fault", needs: ["fact:audience", "before"] }, { state: "fault", needs: ["before"] }, { state: "fault", needs: ["before"] }]);
     expect(formatted(probe, PLAIN_MARKDOWN).split("\n")[1])
       .toBe("This run was set to use 0 of the 3. 1 needs the declared fact audience and the original version. 2 need the original version.");
   });
 
   test("a count of one takes the singular in every phrase", () => {
-    const probe = registry([{ state: "fault" }, { state: "pass-only" }, { state: "needs-two-versions" }, { state: "not-checkable" }, { state: "not-read" }]);
+    const probe = registry([{ state: "fault" }, { state: "advisory" }, { state: "needs-two-versions" }, { state: "not-checkable" }, { state: "not-read" }]);
     const reading = checklistReading(probe, PLAIN_MARKDOWN);
     expect(formatChecklistReading(reading, probe).split("\n")).toEqual([
       "Part 5 checklist reading: checks can report a fault on 1 of 5 clauses (0.20), each within recorded limits.",
       "This run was set to use all 1.",
-      "Of the other 4 clauses: 1 can only pass, 1 needs the original version and has no check yet, 1 is a judgement, 1 is not read.",
+      "Of the other 4 clauses: 1 prompts for review, 1 needs the original version and has no check yet, 1 is a judgement, 1 is not read.",
       "This reading shows what the audit reads. It does not measure the document.",
     ]);
   });
 
   test("a count other than one takes the plural in every phrase", () => {
     const probe = registry([
-      { state: "pass-only" }, { state: "pass-only" }, { state: "needs-two-versions" }, { state: "needs-two-versions" },
+      { state: "advisory" }, { state: "advisory" }, { state: "needs-two-versions" }, { state: "needs-two-versions" },
       { state: "not-checkable" }, { state: "not-checkable" }, { state: "not-read" }, { state: "not-read" },
     ]);
     const reading = checklistReading(probe, PLAIN_MARKDOWN);
     expect(formatChecklistReading(reading, probe).split("\n").slice(0, 3)).toEqual([
       "Part 5 checklist reading: checks can report a fault on 0 of 8 clauses (0.00), each within recorded limits.",
       "This run was set to use all 0.",
-      "Of the other 8 clauses: 2 can only pass, 2 need the original version and have no check yet, 2 are judgements, 2 are not read.",
+      "Of the other 8 clauses: 2 prompt for review, 2 need the original version and have no check yet, 2 are judgements, 2 are not read.",
     ]);
   });
 
@@ -312,7 +322,7 @@ describe("the printed reading is four lines in plain words", () => {
     expect(formatted(registry([{ state: "not-read" }]), PLAIN_MARKDOWN).split("\n").slice(0, 3)).toEqual([
       "Part 5 checklist reading: checks can report a fault on 0 of 1 clause (0.00), each within recorded limits.",
       "This run was set to use all 0.",
-      "Of the other 1 clause: 0 can only pass, 0 need the original version and have no check yet, 0 are judgements, 1 is not read.",
+      "Of the other 1 clause: 0 prompt for review, 0 need the original version and have no check yet, 0 are judgements, 1 is not read.",
     ]);
   });
 
@@ -340,22 +350,21 @@ describe("the printed reading is four lines in plain words", () => {
 // transport, and pin what they print with literal lines.
 
 const LINE_1 = "Part 5 checklist reading: checks can report a fault on 26 of 64 clauses (0.41), each within recorded limits.";
-const LINE_3 = "Of the other 38 clauses: 1 can only pass, 7 need the original version and have no check yet, 1 is a judgement, 29 are not read.";
+const LINE_3 = "Of the other 38 clauses: 1 prompts for review, 7 need the original version and have no check yet, 1 is a judgement, 29 are not read.";
 const LINE_4 = "This reading shows what the audit reads. It does not measure the document.";
-const PLAIN_LINE_2 = "This run was set to use 16 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 7 need the original version.";
+const PLAIN_LINE_2 = "This run was set to use 17 of the 26. 2 need the Jev route and --send. 7 need the original version.";
 const PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version.";
 const SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version.";
-const TEXT_FILE_LINE_2 = "This run was set to use 8 of the 26. 8 need a Markdown file. 1 needs a Markdown file and the Jev route. 2 need a Markdown file, the Jev route and --send. 7 need the original version.";
-const NO_FRONT_MATTER_LINE_2 = "This run was set to use 15 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 1 needs front matter to be read. 7 need the original version.";
-const MIXED_LINE_2 = "This run was set to use 16 of the 26. 1 needs the Jev route. 2 need the Jev route and --send. 7 need the original version. 1 selected file is not Markdown, so the 8 that need a Markdown file do not reach it.";
+const TEXT_FILE_LINE_2 = "This run was set to use 8 of the 26. 9 need a Markdown file. 2 need a Markdown file, the Jev route and --send. 7 need the original version.";
+const NO_FRONT_MATTER_LINE_2 = "This run was set to use 16 of the 26. 2 need the Jev route and --send. 1 needs front matter to be read. 7 need the original version.";
+const MIXED_LINE_2 = "This run was set to use 17 of the 26. 2 need the Jev route and --send. 7 need the original version. 1 selected file is not Markdown, so the 9 that need a Markdown file do not reach it.";
 const MIXED_PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version. 1 selected file is not Markdown, so the 9 that need a Markdown file do not reach it.";
-const REFUSED_PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version. 1 selected file is not sent because of its front matter, so the 1 that needs the Jev route does not reach it.";
-const REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not sent because of its front matter, so the 3 that need the Jev route do not reach it.";
-const REFUSED_MIXED_PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version. 1 selected file is not Markdown, so the 9 that need a Markdown file do not reach it. "
-  + "1 selected file is not sent because of its front matter, so the 1 that needs the Jev route does not reach it.";
+const REFUSED_PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version.";
+const REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not sent because of its front matter, so the 2 that need the Jev route do not reach it.";
+const REFUSED_MIXED_PREVIEW_LINE_2 = "This run was set to use 17 of the 26. 2 need --send. 7 need the original version. 1 selected file is not Markdown, so the 9 that need a Markdown file do not reach it.";
 const TEXT_FILE_ROUTE_LINE_2 = "This run was set to use 8 of the 26. 9 need a Markdown file. 2 need a Markdown file and --send. 7 need the original version.";
 
-/** A Markdown document with a title, an opening and one block, so a send makes three requests. */
+/** A Markdown document with a title and two paragraphs in its opening, which produce one request. */
 const GUIDE = "# Guide\n\nThis guide helps you fix the pump.\n\nRed text marks the risky steps.\n";
 
 /** A document that opens with a closed "---" block the planner does not accept, so nothing from it is sent. */
@@ -368,19 +377,9 @@ const NEITHER = { type: "choice", choice: "neither", confidence: 0.9, probabilit
 const BOTH = { type: "choice", choice: "both", confidence: 0.8, probabilities: { both: 0.8, task_only: 0.1, scope_only: 0.05, neither: 0.05 } };
 
 /**
- * A digest of every request body the baseline send made, and the digest its
- * send log recorded, measured on `design-audit` at c9715a3 before the reading
- * was added: the design audit sending `GUIDE` with every opening answered
- * `NEITHER` and every other question 0.5.
+ * A digest of the purpose-only disclosure for `GUIDE` with `doc.md` as its selected path.
  */
-const BASELINE_BODIES_DIGEST = "bed7672439cc3750de4ca3df7e1251d5be4fbc93c0f110a8b426cda590ca57d6";
-const BASELINE_LOG_DIGEST = "40d770b730389dca851925fa9f12019d8c7ea581ed73c0bc82776b0d5556fd6c";
-
-/**
- * A digest of the disclosure `formatPlan` printed for `GUIDE` on
- * `design-audit` at c9715a3, with the selected path given as `doc.md`.
- */
-const BASELINE_PLAN_DIGEST = "001666734439ba34ee4469cfc004a22c6f4f93a09c3da8acaa0b3898a75b1993";
+const PURPOSE_PLAN_DIGEST = "425c7334b6e0291e9edabba639b0b8254ec9dd3517b5cd7900685d329e95390d";
 
 /** The reading a run prints, from its second line. The other three lines are the same for every run. */
 function printedReading(line2: string): string {
@@ -466,9 +465,9 @@ describe("both audits print the reading after the mechanical findings", () => {
     await inDirectory({ "doc.md": GUIDE, "doc.txt": GUIDE }, async directory => {
       const markdown = await textAudit([join(directory, "doc.md"), "--project-dir", directory], {});
       expect(markdown.exit).toBe(0);
-      expect(markdown.out).toHaveLength(2);
+      expect(markdown.out).toHaveLength(3);
       expect(markdown.out[0]).toStartWith("| File | Line | Rule | Finding |");
-      expect(markdown.out[1]).toBe(printedReading(PLAIN_LINE_2));
+      expect(markdown.out[2]).toBe(printedReading(PLAIN_LINE_2));
       const text = await textAudit([join(directory, "doc.txt"), "--project-dir", directory], {});
       expect(text.exit).toBe(0);
       expect(text.out[1]).toBe(printedReading(TEXT_FILE_LINE_2));
@@ -480,12 +479,12 @@ describe("both audits print the reading after the mechanical findings", () => {
       const json = join(directory, "report.json");
       const compared = await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--before", join(directory, "old.md"), "--json", json], {});
       expect(compared.exit).toBe(0);
-      expect(compared.out).toHaveLength(3);
+      expect(compared.out).toHaveLength(4);
       expect(compared.out[1]).toStartWith("Restructure comparison: ");
-      expect(compared.out[2]).toBe(printedReading("This run was set to use 23 of the 26. 1 needs the Jev route. 2 need the Jev route and --send."));
+      expect(compared.out[3]).toBe(printedReading("This run was set to use 24 of the 26. 2 need the Jev route and --send."));
       const report = JSON.parse(readFileSync(json, "utf8"));
-      expect(Object.keys(report)).toEqual(["configHash", "files", "totals", "skipped", "restructure", "checklist"]);
-      expect(report.checklist.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15f", "17a", "19b", "19d", "20a", "20b", "21a", "21b", "22a", "23a", "23b", "25a"]);
+      expect(Object.keys(report)).toEqual(["configHash", "files", "totals", "skipped", "localFindings", "restructure", "checklist"]);
+      expect(report.checklist.run.used).toEqual(["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15a", "15f", "17a", "19b", "19d", "20a", "20b", "21a", "21b", "22a", "23a", "23b", "25a"]);
     });
   });
 
@@ -496,7 +495,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       expect(markdown.exit).toBe(0);
       expect(markdown.out[0]).toStartWith("Mechanical findings");
       expect(markdown.out[1]).toBe(printedReading(PREVIEW_LINE_2));
-      expect(markdown.out[2]).toBe(formatPlan(selectDocuments(join(directory, "doc.md"), directory, "text")));
+      expect(markdown.out[3]).toBe(formatPlan(selectDocuments(join(directory, "doc.md"), directory, "text")));
       const text = await textAudit([join(directory, "doc.txt"), "--project-dir", directory, "--jev-preview"], stubbed(NEITHER, bodies, []));
       expect(text.out[1]).toBe(printedReading(TEXT_FILE_ROUTE_LINE_2));
       expect(bodies).toEqual([]);
@@ -510,18 +509,18 @@ describe("both audits print the reading after the mechanical findings", () => {
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
       expect(sent.out.at(-1)).toStartWith("Calibrated Jev checks");
-      expect(bodies).toHaveLength(3);
+      expect(bodies).toHaveLength(1);
     });
   });
 
   test("the design audit prints it in a preview and in a send", async () => {
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const bodies: string[] = [];
-      const preview = await designAudit([join(directory, "doc.md"), "--project-dir", directory], stubbed(NEITHER, bodies, []));
+      const preview = await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--jev-preview"], stubbed(NEITHER, bodies, []));
       expect(preview.exit).toBe(0);
       expect(preview.out[0]).toStartWith("Mechanical findings");
       expect(preview.out[1]).toBe(printedReading(PREVIEW_LINE_2));
-      expect(preview.out[2]).toBe(formatPlan(selectDocuments(join(directory, "doc.md"), directory)));
+      expect(preview.out[3]).toBe(formatPlan(selectDocuments(join(directory, "doc.md"), directory)));
       expect(bodies).toEqual([]);
       const sent = await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
@@ -532,7 +531,7 @@ describe("both audits print the reading after the mechanical findings", () => {
 
   test("a design audit of a folder with no Markdown file reads nothing and still prints the reading", async () => {
     await inDirectory({ "notes.txt": GUIDE }, async directory => {
-      const preview = await designAudit([directory, "--project-dir", directory], {});
+      const preview = await designAudit([directory, "--project-dir", directory, "--jev-preview"], {});
       expect(preview.exit).toBe(0);
       expect(preview.out[1]).toBe(printedReading(TEXT_FILE_ROUTE_LINE_2));
     });
@@ -541,9 +540,9 @@ describe("both audits print the reading after the mechanical findings", () => {
   // A refused document is still a Markdown file that the mechanical checks
   // read, but nothing from it is sent. That is decided while the files are
   // selected, before any request, so line 2 can say so.
-  test("a refused document is named as one the Jev route clauses do not reach", async () => {
+  test("the preview warns about a refused document before sending is requested", async () => {
     await inDirectory({ "tab.md": REFUSED }, async directory => {
-      const preview = await designAudit([join(directory, "tab.md"), "--project-dir", directory], {});
+      const preview = await designAudit([join(directory, "tab.md"), "--project-dir", directory, "--jev-preview"], {});
       expect(preview.exit).toBe(0);
       expect(preview.err).toHaveLength(1);
       expect(preview.out[1]).toBe(printedReading(REFUSED_PREVIEW_LINE_2));
@@ -564,14 +563,14 @@ describe("both audits print the reading after the mechanical findings", () => {
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const plain = await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--no-front-matter"], {});
       expect(plain.exit).toBe(0);
-      expect(plain.out[1]).toBe(printedReading(NO_FRONT_MATTER_LINE_2));
+      expect(plain.out.at(-1)).toBe(printedReading(NO_FRONT_MATTER_LINE_2));
     });
   });
 
   test("a folder of Markdown and .txt files names the file the Markdown clauses do not reach", async () => {
     await inDirectory({ "doc.md": GUIDE, "notes.txt": GUIDE }, async directory => {
       const plain = await textAudit([directory, "--project-dir", directory], {});
-      expect(plain.out[1]).toBe(printedReading(MIXED_LINE_2));
+      expect(plain.out.at(-1)).toBe(printedReading(MIXED_LINE_2));
       const preview = await textAudit([directory, "--project-dir", directory, "--jev-preview"], {});
       expect(preview.out[1]).toBe(printedReading(MIXED_PREVIEW_LINE_2));
     });
@@ -649,10 +648,10 @@ describe("the --json report of each audit gains a checklist key, and nothing els
   const plainChecklist = {
     clauses: 64,
     reading: "0.41",
-    tool: { fault: 26, passOnly: 1, needsTwoVersions: 7, notCheckable: 1, notRead: 29 },
+    tool: { fault: 26, advisory: 1, needsTwoVersions: 7, notCheckable: 1, notRead: 29 },
     run: {
-      used: ["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15f", "17a", "19b", "19d", "25a"],
-      notUsed: [{ clause: "15a", needs: ["jev-route"] }, { clause: "15c", needs: ["jev-route", "send"] }, { clause: "15d", needs: ["jev-route", "send"] }, ...BEFORE_NOT_USED],
+      used: ["1a", "3a", "3b", "6a", "8a", "8c", "9b", "12a", "12b", "12c", "13b", "15a", "15f", "17a", "19b", "19d", "25a"],
+      notUsed: [{ clause: "15c", needs: ["jev-route", "send"] }, { clause: "15d", needs: ["jev-route", "send"] }, ...BEFORE_NOT_USED],
       filesNotReached: 0,
       documentsNotSent: 0,
     },
@@ -663,7 +662,7 @@ describe("the --json report of each audit gains a checklist key, and nothing els
       const json = join(directory, "report.json");
       expect((await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--json", json], {})).exit).toBe(0);
       const report = JSON.parse(readFileSync(json, "utf8"));
-      expect(Object.keys(report)).toEqual(["configHash", "files", "totals", "skipped", "checklist"]);
+      expect(Object.keys(report)).toEqual(["configHash", "files", "totals", "skipped", "localFindings", "checklist"]);
       expect(report.checklist).toEqual(plainChecklist);
       expect((await textAudit([join(directory, "doc.txt"), "--project-dir", directory, "--json", json], {})).exit).toBe(0);
       expect(JSON.parse(readFileSync(json, "utf8")).checklist.run.used).toEqual(NEED_NOTHING);
@@ -673,16 +672,16 @@ describe("the --json report of each audit gains a checklist key, and nothing els
   test("the design audit adds it last, in a preview and in a send", async () => {
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const json = join(directory, "report.json");
-      expect((await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--json", json], {})).exit).toBe(0);
+      expect((await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--jev-preview", "--json", json], {})).exit).toBe(0);
       const preview = JSON.parse(readFileSync(json, "utf8"));
-      expect(Object.keys(preview)).toEqual(["mechanical", "jev", "preview", "checklist"]);
+      expect(Object.keys(preview)).toEqual(["mechanical", "localFindings", "jev", "preview", "checklist"]);
       expect(preview.checklist.run).toEqual({
         used: [...plainChecklist.run.used.slice(0, 11), "15a", "15f", "17a", "19b", "19d", "25a"], notUsed: [{ clause: "15c", needs: ["send"] }, { clause: "15d", needs: ["send"] }, ...BEFORE_NOT_USED],
         filesNotReached: 0, documentsNotSent: 0,
       });
       expect((await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes", "--json", json], stubbed(NEITHER, [], []))).exit).toBe(0);
       const sent = JSON.parse(readFileSync(json, "utf8"));
-      expect(Object.keys(sent)).toEqual(["mechanical", "jev", "checklist"]);
+      expect(Object.keys(sent)).toEqual(["mechanical", "localFindings", "jev", "checklist"]);
       expect(sent.checklist.run.notUsed).toEqual(BEFORE_NOT_USED);
       expect(sent.checklist.tool).toEqual(plainChecklist.tool);
     });
@@ -691,7 +690,7 @@ describe("the --json report of each audit gains a checklist key, and nothing els
   test("an empty selection and a refused document each carry the key", async () => {
     await inDirectory({ "notes.txt": GUIDE, "tab.md": REFUSED }, async directory => {
       const json = join(directory, "report.json");
-      expect((await designAudit([join(directory, "tab.md"), "--project-dir", directory, "--json", json], {})).exit).toBe(0);
+      expect((await designAudit([join(directory, "tab.md"), "--project-dir", directory, "--jev-preview", "--json", json], {})).exit).toBe(0);
       const refused = JSON.parse(readFileSync(json, "utf8"));
       expect(refused.jev.notSent).toHaveLength(1);
       expect(refused.checklist.run.documentsNotSent).toBe(refused.jev.notSent.length);
@@ -773,28 +772,8 @@ const LONG_GUIDE = "# Pump guide\n\nThis guide helps you fix the pump.\n\n"
 /** A text file, which the text audit reads and sends nothing from. */
 const NOTES = "Plain words about the pump.\n";
 
-/** A block's answer that leaves it unsure, so the report keeps it. */
-const COLOUR_UNSURE = { type: "noul", noul: 0.5 };
-
-/** A block's answer that passes it, so the report drops it. */
-const COLOUR_PASSES = { type: "noul", noul: 0.05 };
-
-/**
- * A block's answer that is not a probability, so the client rejects the
- * response. It asks again until its six attempts are spent, so each request
- * is sent six times.
- */
-const COLOUR_INVALID = { type: "noul", noul: 7 };
-
-/** How the stand-in transport answers every request of one send. */
-type Answering = "keep every block" | "pass every block" | "refuse every request" | "answer out of range";
-
-/** The answer to each block's colour question, by how the transport answers. */
-const COLOUR_ANSWER: Readonly<Record<Exclude<Answering, "refuse every request">, unknown>> = {
-  "keep every block": COLOUR_UNSURE,
-  "pass every block": COLOUR_PASSES,
-  "answer out of range": COLOUR_INVALID,
-};
+/** How the stand-in transport answers every opening request in a send. */
+type Answering = "purpose fails" | "purpose unsure" | "refuse every request" | "answer out of range";
 
 /**
  * One send and what it must give: the files in the selected folder, how
@@ -813,54 +792,49 @@ interface SendCase {
   readonly line2: string;
 }
 
-const TWO_REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 2 selected files are not sent because of their front matter, so the 3 that need the Jev route do not reach them.";
+const TWO_REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 2 selected files are not sent because of their front matter, so the 2 that need the Jev route do not reach them.";
 const ONE_TEXT_FILE_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not Markdown, so the 11 that need a Markdown file do not reach it.";
 const TEXT_FILES_AND_REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 2 selected files are not Markdown, so the 11 that need a Markdown file do not reach them. "
-  + "1 selected file is not sent because of its front matter, so the 3 that need the Jev route do not reach it.";
+  + "1 selected file is not sent because of its front matter, so the 2 that need the Jev route do not reach it.";
 const TEXT_FILE_AND_REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not Markdown, so the 11 that need a Markdown file do not reach it. "
-  + "1 selected file is not sent because of its front matter, so the 3 that need the Jev route do not reach it.";
+  + "1 selected file is not sent because of its front matter, so the 2 that need the Jev route do not reach it.";
 const TEXT_FILE_AND_TWO_REFUSED_SEND_LINE_2 = "This run was set to use 19 of the 26. 7 need the original version. 1 selected file is not Markdown, so the 11 that need a Markdown file do not reach it. "
-  + "2 selected files are not sent because of their front matter, so the 3 that need the Jev route do not reach them.";
+  + "2 selected files are not sent because of their front matter, so the 2 that need the Jev route do not reach them.";
 const ONLY_TEXT_FILES_SEND_LINE_2 = "This run was set to use 8 of the 26. 11 need a Markdown file. 7 need the original version.";
 
 /** Design sends of a folder. The design audit reads no .txt file, so none is selected. */
 const DESIGN_SENDS: readonly SendCase[] = [
-  { name: "one document, none refused, three results kept", files: { "doc.md": GUIDE }, answering: "keep every block", exit: 0, requests: 3, results: 3, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
-  { name: "one document, none refused, one result kept", files: { "doc.md": GUIDE }, answering: "pass every block", exit: 0, requests: 3, results: 1, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
-  { name: "one refused beside a titled document, one result kept", files: { "doc.md": GUIDE, "tab.md": REFUSED }, answering: "pass every block", exit: 0, requests: 3, results: 1, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
-  { name: "one refused beside an untitled document, no result kept", files: { "doc.md": UNTITLED, "tab.md": REFUSED }, answering: "pass every block", exit: 0, requests: 2, results: 0, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
-  { name: "every document refused, no request made", files: { "tab.md": REFUSED, "old.md": REFUSED }, answering: "keep every block", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 2, refused: 2 }, line2: TWO_REFUSED_SEND_LINE_2 },
-  { name: "one refused beside two documents, many results kept", files: { "a.md": LONG_GUIDE, "b.md": GUIDE, "tab.md": REFUSED }, answering: "keep every block", exit: 0, requests: 11, results: 11, facts: { files: 3, markdownFiles: 3, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
-  { name: "one refused beside a document, every request refused", files: { "doc.md": GUIDE, "tab.md": REFUSED }, answering: "refuse every request", exit: 3, requests: 3, results: 0, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
-  { name: "one document, none refused, answers out of range", files: { "doc.md": GUIDE }, answering: "answer out of range", exit: 3, requests: 18, results: 0, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
+  { name: "one document, none refused, purpose failure kept", files: { "doc.md": GUIDE }, answering: "purpose fails", exit: 0, requests: 1, results: 1, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
+  { name: "one document, none refused, unsure result kept", files: { "doc.md": GUIDE }, answering: "purpose unsure", exit: 0, requests: 1, results: 1, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
+  { name: "one refused beside a titled document, one result kept", files: { "doc.md": GUIDE, "tab.md": REFUSED }, answering: "purpose unsure", exit: 0, requests: 1, results: 1, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
+  { name: "one refused beside an untitled document, no result kept", files: { "doc.md": UNTITLED, "tab.md": REFUSED }, answering: "purpose unsure", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
+  { name: "every document refused, no request made", files: { "tab.md": REFUSED, "old.md": REFUSED }, answering: "purpose fails", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 2, refused: 2 }, line2: TWO_REFUSED_SEND_LINE_2 },
+  { name: "one refused beside two documents, two results kept", files: { "a.md": LONG_GUIDE, "b.md": GUIDE, "tab.md": REFUSED }, answering: "purpose fails", exit: 0, requests: 2, results: 2, facts: { files: 3, markdownFiles: 3, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
+  { name: "one refused beside a document, every request refused", files: { "doc.md": GUIDE, "tab.md": REFUSED }, answering: "refuse every request", exit: 3, requests: 1, results: 0, facts: { files: 2, markdownFiles: 2, refused: 1 }, line2: REFUSED_SEND_LINE_2 },
+  { name: "one document, none refused, answers out of range", files: { "doc.md": GUIDE }, answering: "answer out of range", exit: 3, requests: 6, results: 0, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
 ];
 
 /** Text audit sends of a folder with --jev, --send and --yes. The text audit reads .txt files and sends nothing from them. */
 const TEXT_SENDS: readonly SendCase[] = [
-  { name: "one document, none refused, three results kept", files: { "doc.md": GUIDE }, answering: "keep every block", exit: 0, requests: 3, results: 3, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
-  { name: "a document and a text file, one result kept", files: { "doc.md": GUIDE, "notes.txt": NOTES }, answering: "pass every block", exit: 0, requests: 3, results: 1, facts: { files: 2, markdownFiles: 1, refused: 0 }, line2: ONE_TEXT_FILE_SEND_LINE_2 },
-  { name: "a document, two text files and one refused, three results kept", files: { "doc.md": GUIDE, "notes.txt": NOTES, "more.txt": NOTES, "tab.md": REFUSED }, answering: "keep every block", exit: 0, requests: 3, results: 3, facts: { files: 4, markdownFiles: 2, refused: 1 }, line2: TEXT_FILES_AND_REFUSED_SEND_LINE_2 },
-  { name: "an untitled document, a text file and one refused, no result kept", files: { "doc.md": UNTITLED, "notes.txt": NOTES, "tab.md": REFUSED }, answering: "pass every block", exit: 0, requests: 2, results: 0, facts: { files: 3, markdownFiles: 2, refused: 1 }, line2: TEXT_FILE_AND_REFUSED_SEND_LINE_2 },
-  { name: "a long document, a text file and two refused, many results kept", files: { "a.md": LONG_GUIDE, "notes.txt": NOTES, "tab.md": REFUSED, "old.md": REFUSED }, answering: "keep every block", exit: 0, requests: 8, results: 8, facts: { files: 4, markdownFiles: 3, refused: 2 }, line2: TEXT_FILE_AND_TWO_REFUSED_SEND_LINE_2 },
-  { name: "every document refused, no request made", files: { "tab.md": REFUSED, "old.md": REFUSED }, answering: "keep every block", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 2, refused: 2 }, line2: TWO_REFUSED_SEND_LINE_2 },
-  { name: "only text files, no request made", files: { "notes.txt": NOTES, "more.txt": NOTES }, answering: "keep every block", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 0, refused: 0 }, line2: ONLY_TEXT_FILES_SEND_LINE_2 },
-  { name: "a document, a text file and one refused, every request refused", files: { "doc.md": GUIDE, "notes.txt": NOTES, "tab.md": REFUSED }, answering: "refuse every request", exit: 3, requests: 3, results: 0, facts: { files: 3, markdownFiles: 2, refused: 1 }, line2: TEXT_FILE_AND_REFUSED_SEND_LINE_2 },
-  { name: "a document and a text file, answers out of range", files: { "doc.md": GUIDE, "notes.txt": NOTES }, answering: "answer out of range", exit: 3, requests: 18, results: 0, facts: { files: 2, markdownFiles: 1, refused: 0 }, line2: ONE_TEXT_FILE_SEND_LINE_2 },
+  { name: "one document, none refused, purpose failure kept", files: { "doc.md": GUIDE }, answering: "purpose fails", exit: 0, requests: 1, results: 1, facts: { files: 1, markdownFiles: 1, refused: 0 }, line2: SEND_LINE_2 },
+  { name: "a document and a text file, one result kept", files: { "doc.md": GUIDE, "notes.txt": NOTES }, answering: "purpose unsure", exit: 0, requests: 1, results: 1, facts: { files: 2, markdownFiles: 1, refused: 0 }, line2: ONE_TEXT_FILE_SEND_LINE_2 },
+  { name: "a document, two text files and one refused, purpose failure kept", files: { "doc.md": GUIDE, "notes.txt": NOTES, "more.txt": NOTES, "tab.md": REFUSED }, answering: "purpose fails", exit: 0, requests: 1, results: 1, facts: { files: 4, markdownFiles: 2, refused: 1 }, line2: TEXT_FILES_AND_REFUSED_SEND_LINE_2 },
+  { name: "an untitled document, a text file and one refused, no result kept", files: { "doc.md": UNTITLED, "notes.txt": NOTES, "tab.md": REFUSED }, answering: "purpose unsure", exit: 0, requests: 0, results: 0, facts: { files: 3, markdownFiles: 2, refused: 1 }, line2: TEXT_FILE_AND_REFUSED_SEND_LINE_2 },
+  { name: "a long document, a text file and two refused, one result kept", files: { "a.md": LONG_GUIDE, "notes.txt": NOTES, "tab.md": REFUSED, "old.md": REFUSED }, answering: "purpose fails", exit: 0, requests: 1, results: 1, facts: { files: 4, markdownFiles: 3, refused: 2 }, line2: TEXT_FILE_AND_TWO_REFUSED_SEND_LINE_2 },
+  { name: "every document refused, no request made", files: { "tab.md": REFUSED, "old.md": REFUSED }, answering: "purpose fails", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 2, refused: 2 }, line2: TWO_REFUSED_SEND_LINE_2 },
+  { name: "only text files, no request made", files: { "notes.txt": NOTES, "more.txt": NOTES }, answering: "purpose fails", exit: 0, requests: 0, results: 0, facts: { files: 2, markdownFiles: 0, refused: 0 }, line2: ONLY_TEXT_FILES_SEND_LINE_2 },
+  { name: "a document, a text file and one refused, every request refused", files: { "doc.md": GUIDE, "notes.txt": NOTES, "tab.md": REFUSED }, answering: "refuse every request", exit: 3, requests: 1, results: 0, facts: { files: 3, markdownFiles: 2, refused: 1 }, line2: TEXT_FILE_AND_REFUSED_SEND_LINE_2 },
+  { name: "a document and a text file, answers out of range", files: { "doc.md": GUIDE, "notes.txt": NOTES }, answering: "answer out of range", exit: 3, requests: 6, results: 0, facts: { files: 2, markdownFiles: 1, refused: 0 }, line2: ONE_TEXT_FILE_SEND_LINE_2 },
 ];
 
-/**
- * Dependencies for a send that never leaves the machine, answering as
- * `answering` says. Every opening is answered `NEITHER`, which an opening
- * always keeps. Each request body is recorded in `bodies`.
- */
+/** Transport stand-ins that record each opening request. */
 function answeredAs(answering: Answering, bodies: string[]): AuditDependencies {
   if (answering === "refuse every request") return refusing(bodies, []);
-  const colour = COLOUR_ANSWER[answering];
+  if (answering !== "answer out of range") return stubbed(answering === "purpose fails" ? NEITHER : BOTH, bodies, []);
   const dependencies = stubbed(NEITHER, bodies, []);
   return { ...dependencies, client: { ...dependencies.client, fetch: async (url, init) => {
     bodies.push(init.body);
-    const questions = Object.keys(JSON.parse(init.body).questions);
-    return Response.json({ model: MODEL, answers: Object.fromEntries(questions.map(id => [id, id === "purpose" ? NEITHER : colour])) });
+    return Response.json({ model: MODEL, answers: { purpose: NEITHER, reader: { type: "noul", noul: 7 } } });
   } } };
 }
 
@@ -893,7 +867,7 @@ function expectReadingBeforeRequests(mode: RunFacts["mode"], send: SendCase, pri
 describe("a send's --json reading is the reading taken before any request, however many results Jev's answers keep", () => {
   test("the cases keep different numbers of results, so a reading that followed them would differ", () => {
     for (const sends of [DESIGN_SENDS, TEXT_SENDS]) {
-      expect(new Set(sends.map(send => send.results)).size).toBeGreaterThanOrEqual(4);
+      expect(new Set(sends.map(send => send.results)).size).toBeGreaterThanOrEqual(2);
       expect(sends.some(send => send.facts.refused === 0) && sends.some(send => send.facts.refused === 1) && sends.some(send => send.facts.refused === send.facts.files)).toBe(true);
     }
   });
@@ -930,23 +904,24 @@ describe("a send's --json reading is the reading taken before any request, howev
 });
 
 describe("the reading changes nothing that is sent or disclosed", () => {
-  test("a send makes the same requests and logs the same digest as before the reading", async () => {
+  test("a send retains the historical opening request and logs only that payload", async () => {
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const bodies: string[] = [];
       const logs: AuditLog[] = [];
       expect((await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes"], stubbed(NEITHER, bodies, logs))).exit).toBe(0);
-      expect(bodies).toHaveLength(3);
-      expect(digest(JSON.stringify(bodies))).toBe(BASELINE_BODIES_DIGEST);
-      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r3", BASELINE_LOG_DIGEST, true]]);
+      expect(bodies).toHaveLength(1);
+      const opening = buildRequest("opening", { opening: GUIDE.trim() });
+      expect(bodies).toEqual([JSON.stringify(opening)]);
+      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r4", digest(JSON.stringify([opening])), true]]);
     });
   });
 
-  test("the disclosure and its version are as they were", async () => {
-    expect(DISCLOSURE_VERSION).toBe("0.8.0-r3");
+  test("the purpose-only disclosure has its own version and pinned wording", async () => {
+    expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const selection = selectDocuments(join(directory, "doc.md"), directory);
       selection.paths = ["doc.md"];
-      expect(digest(formatPlan(selection))).toBe(BASELINE_PLAN_DIGEST);
+      expect(digest(formatPlan(selection))).toBe(PURPOSE_PLAN_DIGEST);
     });
   });
 });
@@ -967,7 +942,7 @@ describe("the tool reading is the same for every input", () => {
       tools.push(JSON.parse(readFileSync(json, "utf8")).checklist.tool);
       expect(printed.map(result => result.exit)).toEqual([0, 0, 0, 0, 0, 0, 0]);
       for (const result of printed) {
-        const lines = (result.out[1] ?? "").split("\n");
+        const lines = (result.out.find(chunk => chunk.startsWith("Part 5 checklist reading: ")) ?? "").split("\n");
         expect([lines[0], lines[2], lines[3]]).toEqual([LINE_1, LINE_3, LINE_4]);
       }
       expect(new Set(tools.map(tool => JSON.stringify(tool))).size).toBe(1);

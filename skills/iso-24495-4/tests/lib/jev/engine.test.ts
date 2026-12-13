@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, planDocument, classify } from "../../../scripts/lib/jev/engine.ts";
-import { calibrationEvidence, sha256 } from "../../../scripts/lib/jev/catalogue.ts";
+import { planDocument, classify } from "../../../scripts/lib/jev/engine.ts";
+import { buildRequest, calibrationEvidence, MODEL, openingCalibration, sha256 } from "../../../scripts/lib/jev/catalogue.ts";
 import { add, ONE, parseDecimal, subtract, type Decimal } from "../../../scripts/lib/jev/decimal.ts";
 import { PLAN_PIN } from "../../fixtures/plan-pin.ts";
-import { planPinEntries } from "../../reference/plan-pin-entries.ts";
+import { historicalPlan, planPinEntries } from "../../reference/plan-pin-entries.ts";
 
 /** What a failure of the plan pin tells its reader to do. */
 const PIN_REBUILD = "A Jev request changed. If that was meant, rebuild with: bun skills/iso-24495-4/tests/reference/build-plan-pin.ts";
@@ -28,9 +28,16 @@ describe("calibrated engine", () => {
     expect(sha256(bytes), "requests.json is not the pinned file").toBe(PINNED_HASHES.requests);
     const fixtures = JSON.parse(bytes.toString("utf8"));
     expect(fixtures.length).toBe(1613);
+    const { questions } = openingCalibration();
+    let openings = 0;
     for (const fixture of fixtures) {
       expect(JSON.stringify(buildRequest(fixture.kind, fixture.state))).toBe(fixture.body);
+      if (fixture.kind === "opening") {
+        expect(JSON.stringify({ model: MODEL, state: fixture.state, questions })).toBe(fixture.body);
+        openings++;
+      }
     }
+    expect(openings).toBeGreaterThan(0);
   });
   test.skipIf(!hasCalibrationDocument("extraction"))(calibrationTestName("preserves all corpus extraction states and source locations", "extraction"), () => {
     const bytes = readCalibrationDocument("extraction");
@@ -39,7 +46,7 @@ describe("calibrated engine", () => {
     expect(fixtures.length).toBe(840);
     let checked = 0;
     for (const fixture of fixtures) {
-      const plan = planDocument(fixture.text);
+      const plan = historicalPlan(fixture.text);
       expect(plan.candidates.map(candidate => ({ line: candidate.line, state: candidate.body.state }))).toEqual(fixture.states.filter((item: { state: Record<string, unknown> }) => Object.values(item.state).some(value => typeof value === "string" && value.trim() !== "")));
       checked += fixture.states.length;
     }
@@ -88,8 +95,6 @@ describe("calibrated engine", () => {
     expect(purpose("0.12", "0.83", "0.02", "0.83").diagnosis).toBeUndefined();
     expect(purpose("0.12", "0.01", "0.84", "0.83").diagnosis).toBeUndefined();
     expect(purpose("0.12", "0.02", "0.04", "0.82").diagnosis).toBeUndefined();
-    expect(classify("block", { colour_only: probability("0.17") }).band).toBe("pass");
-    expect(classify("block", { colour_only: probability("0.17000000000000001") }).band).toBe("unsure");
     expect(planDocument("Plain text.").findings[0]?.rule).toBe("opening-title");
     expect(planDocument("# Title\n\n---\n").candidates).toHaveLength(1);
   });
@@ -100,31 +105,26 @@ describe("calibrated engine", () => {
     const gates = new Map(calibrationEvidence().map(gate => [gate.id, gate]));
     expect([...gates.keys()]).toEqual(["colour_only:pass", "purpose:fail", "purpose:diagnosis:neither"]);
     const step = parseDecimal("0.00000000000000001");
-    const colour = gates.get("colour_only:pass")?.cutOff ?? "";
-    const atColour = classify("block", { colour_only: subtract(ONE, parseDecimal(colour)) });
-    expect([atColour.band, atColour.cutOff]).toEqual(["pass", colour]);
-    expect(classify("block", { colour_only: add(subtract(ONE, parseDecimal(colour)), step) }).band).toBe("unsure");
     const fail = gates.get("purpose:fail")?.cutOff ?? "";
-    const atFail = classify("opening", { purpose: openingAnswer(subtract(ONE, parseDecimal(fail)), parseDecimal("0")) });
+    const atFail = classify({ purpose: openingAnswer(subtract(ONE, parseDecimal(fail)), parseDecimal("0")) });
     expect([atFail.band, atFail.cutOff]).toEqual(["fail", fail]);
-    expect(classify("opening", { purpose: openingAnswer(add(subtract(ONE, parseDecimal(fail)), step), parseDecimal("0")) }).band).toBe("unsure");
+    expect(classify({ purpose: openingAnswer(add(subtract(ONE, parseDecimal(fail)), step), parseDecimal("0")) }).band).toBe("unsure");
     const neitherGate = gates.get("purpose:diagnosis:neither");
     const neither = neitherGate?.cutOff ?? "";
-    const atNeither = classify("opening", { purpose: openingAnswer(parseDecimal("0"), parseDecimal(neither)) });
+    const atNeither = classify({ purpose: openingAnswer(parseDecimal("0"), parseDecimal(neither)) });
     // The engine types its gate fields as the literals it writes; read as text, they can be compared with the catalogue's.
     const diagnosisGate: { cutOff: string; prerequisite: string } | undefined = atNeither.diagnosisGate;
     expect([atNeither.band, atNeither.diagnosis, diagnosisGate?.cutOff]).toEqual(["fail", "neither", neither]);
     expect([diagnosisGate?.prerequisite]).toEqual(neitherGate?.dependencies ?? []);
-    expect(classify("opening", { purpose: openingAnswer(parseDecimal("0"), subtract(parseDecimal(neither), step)) }).diagnosis).toBeUndefined();
+    expect(classify({ purpose: openingAnswer(parseDecimal("0"), subtract(parseDecimal(neither), step)) }).diagnosis).toBeUndefined();
   });
   test("an opening answer that lacks an option is refused by name", () => {
     const given = { both: parseDecimal("0.05"), task_only: parseDecimal("0.02"), scope_only: parseDecimal("0.03"), neither: parseDecimal("0.9") };
     for (const option of Object.keys(given)) {
       const rest = Object.fromEntries(Object.entries(given).filter(([name]) => name !== option));
-      expect(() => classify("opening", { purpose: rest }), option).toThrow(new TypeError(`The purpose answer holds no probability for ${option}.`));
+      expect(() => classify({ purpose: rest }), option).toThrow(new TypeError(`The purpose answer holds no probability for ${option}.`));
     }
-    expect(() => classify("opening", {})).toThrow(TypeError);
-    expect(() => classify("block", {})).toThrow(TypeError);
+    expect(() => classify({})).toThrow(TypeError);
   });
 });
 
@@ -144,7 +144,7 @@ function asWritten(text: string): string {
  * @returns The classifying function.
  */
 function purposeClassifier(probability: typeof parseDecimal): (both: string, task: string, scope: string, neither: string) => ReturnType<typeof classify> {
-  return (both: string, task: string, scope: string, neither: string) => classify("opening", { purpose: { both: probability(both), task_only: probability(task), scope_only: probability(scope), neither: probability(neither) } });
+  return (both: string, task: string, scope: string, neither: string) => classify({ purpose: { both: probability(both), task_only: probability(task), scope_only: probability(scope), neither: probability(neither) } });
 }
 
 /**

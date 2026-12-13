@@ -141,13 +141,14 @@ main() {
   run 0 "$out" bun "$text_audit" README.md --project-dir . --jev-preview --json "$out/text-preview.json"
   run 0 "$out" bun "$text_audit" README.md --project-dir . --jev-preview --include-judged-text --json "$out/text-judged.json"
 
-  # The design audit, as a preview. It is offline, and it loads the client
-  # that a send would use.
+  # The design audit offline, then its opt-in opening preview.
   run 0 "$out" bun "$design_audit" README.md
   run 0 "$out" bun "$design_audit" README.md --project-dir .
   run 0 "$out" bun "$design_audit" skills --project-dir .
   run 0 "$out" bun "$design_audit" README.md --project-dir . --json "$out/design.json"
-  run 0 "$out" bun "$design_audit" README.md --project-dir . --include-judged-text --json "$out/design-judged.json"
+  run 0 "$out" bun "$design_audit" README.md --project-dir . --jev-preview
+  run 0 "$out" bun "$design_audit" README.md --project-dir . --jev-preview --json "$out/design-preview.json"
+  run 0 "$out" bun "$design_audit" README.md --project-dir . --jev-preview --include-judged-text --json "$out/design-judged.json"
 
   # The combinations both audits document as refused. Each stops with code 2
   # while the arguments are read, and none names a send.
@@ -158,7 +159,7 @@ main() {
   run 2 "$out" bun "$text_audit" README.md --jev-preview --jev
   run 2 "$out" bun "$text_audit" README.md --jev-preview --include-judged-text
   run 2 "$out" bun "$design_audit" README.md --no-front-matter
-  run 2 "$out" bun "$design_audit" README.md --jev-preview
+  run 2 "$out" bun "$design_audit" README.md --jev-preview --no-front-matter
   run 2 "$out" bun "$design_audit" README.md --yes
   run 2 "$out" bun "$design_audit" README.md --include-judged-text
   run 2 "$out" bun "$design_audit" README.md --project-dir . --project-dir .

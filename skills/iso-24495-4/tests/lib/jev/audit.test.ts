@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { runAuditCli, selectDocuments, formatFindings, formatPlan, safeText, DISCLOSURE_VERSION, type AuditDependencies, type JevReport, type Selection } from "../../../scripts/lib/jev/audit.ts";
-import { MODEL, sha256 } from "../../../scripts/lib/jev/catalogue.ts";
+import { buildRequest, MODEL, sha256 } from "../../../scripts/lib/jev/catalogue.ts";
 import { planDocument } from "../../../scripts/lib/jev/engine.ts";
-import { safePath } from "../../../scripts/lib/safe-text.ts";
+import { formatLocal } from "../../../scripts/lib/design-checks.ts";
+import { safePathCode } from "../../../scripts/lib/safe-text.ts";
 import { runCli as runTextCli } from "../../../../iso-24495-text-audit/scripts/audit-text.ts";
 import { runCli as runDesignCli } from "../../../../iso-24495-design-audit/scripts/design-audit.ts";
 
@@ -25,7 +26,7 @@ test("preview is offline; send alone is not consent; explicit terminal agreement
       client: { fetch: async (url, init) => {
         sent++;
         const body = JSON.parse(init.body);
-        return Response.json({ model: MODEL, answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, id === "purpose" ? { type: "choice", choice: "neither", confidence: 0.86, probabilities: { both: 0.1, task_only: 0.02, scope_only: 0.02, neither: 0.86 } } : { type: "noul", noul: id === "colour_only" ? 0.17 : 0.5 }])) });
+        return Response.json({ model: MODEL, answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, id === "purpose" ? { type: "choice", choice: "neither", confidence: 0.86, probabilities: { both: 0.1, task_only: 0.02, scope_only: 0.02, neither: 0.86 } } : { type: "noul", noul: 0.5 }])) });
       }, clock: { schedule: () => () => {} }, sleep: async () => {} },
       writeLog: record => {
         expect(record.paths).toEqual([file]);
@@ -39,16 +40,14 @@ test("preview is offline; send alone is not consent; explicit terminal agreement
     expect(output.join("\n")).toContain("companion");
     expect(await run("text", ["--send"])).toBe(2);
     expect(await run("text", ["--jev", "--send"])).toBe(0);
-    expect(sent).toBe(3);
+    expect(sent).toBe(1);
     expect(output.join("\n")).toContain("Neither the reader's task nor the document's scope");
     expect(await run("design", ["--send", "--yes", "--json", join(directory, "report.json")])).toBe(0);
     const report = JSON.parse(readFileSync(join(directory, "report.json"), "utf8"));
-    expect(report.jev.coverage[0].checks.colour.pass).toBe(2);
-    expect(report.jev.results.some((result: { band: string }) => result.band === "pass")).toBe(false);
+    expect(report.jev.coverage[0].checks).toEqual({ purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } });
     expect(report.jev.results[0].state).toBeUndefined();
     expect(report.jev.results[0].stateHash).toBeDefined();
     expect(report.jev.evidence).toEqual([
-      { id: "colour_only:pass", cutOff: "0.83", dependencies: [], clusters: 300, wrong: 0, bound: "0.9900639180555423" },
       { id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 187, wrong: 2, bound: "0.9667172820800516" },
       { id: "purpose:diagnosis:neither", cutOff: "0.83", dependencies: ["purpose:fail"], clusters: 60, wrong: 0, bound: "0.9512970866899024" },
     ]);
@@ -119,7 +118,7 @@ test("argument conflicts and local failures are classified without transmission"
       throw new Error();
     }, clock: { schedule: () => () => {} }, sleep: async () => {} }, writeLog: () => {} };
     const run = designByDefaultRunner(file, directory, out, dependencies);
-    for (const args of [["--unknown"], ["--send", "--send"], ["--json"], ["--project-dir", "--send"], ["--yes"], ["--include-judged-text"], ["--no-front-matter"], ["--consent", "file"], ["--jev-preview"]]) {
+    for (const args of [["--unknown"], ["--send", "--send"], ["--json"], ["--project-dir", "--send"], ["--yes"], ["--include-judged-text"], ["--no-front-matter"], ["--consent", "file"], ["--jev-preview", "--jev-preview"], ["--jev-preview", "--send"]]) {
       expect(await run(args)).toBe(2);
     }
     for (const args of [["--jev"], ["--jev-preview", "--send"], ["--jev-preview", "--jev"], ["--jev", "--send", "--no-front-matter"]]) {
@@ -130,7 +129,7 @@ test("argument conflicts and local failures are classified without transmission"
     dependencies.client.validate = () => {
       throw new Error("secret");
     };
-    expect(await run([])).toBe(3);
+    expect(await run(["--jev-preview"])).toBe(3);
     delete dependencies.client.validate;
     dependencies.terminal.inputIsTTY = true;
     dependencies.terminal.outputIsTTY = true;
@@ -141,8 +140,17 @@ test("argument conflicts and local failures are classified without transmission"
     }
     expect(calls).toBe(0);
     dependencies.terminal.prompt = async () => "yes";
+    dependencies.env = {};
+    expect(await run(["--send"])).toBe(4);
     dependencies.env.TYPESAFE_API_KEY = "key\n";
     expect(await run(["--send"])).toBe(4);
+    dependencies.env = new Proxy({}, { get: () => {
+      throw new Error("private value");
+    } });
+    expect(await run(["--send"])).toBe(3);
+    expect(out.at(-1)).toBe("Jev could not initialise.");
+    expect(calls).toBe(0);
+    dependencies.env = {};
     dependencies.env.TYPESAFE_API_KEY = "key";
     expect(await run(["--send", "--json", join(directory, "incomplete.json")])).toBe(3);
     const report = JSON.parse(readFileSync(join(directory, "incomplete.json"), "utf8"));
@@ -155,9 +163,12 @@ test("argument conflicts and local failures are classified without transmission"
     writeFileSync(textFile, "The supplier shall act.");
     expect(selectDocuments(textFile, directory, "text").documents[0]?.plan.candidates).toHaveLength(0);
     expect(() => selectDocuments(textFile, directory)).toThrow("Unsupported");
+    expect(() => selectDocuments(file, directory, "design", () => {
+      throw new Error("private read failure");
+    })).toThrow("Unreadable document.");
     expect(safeText("ab\u001b\u202ecd\n")).toBe("ab cd");
     expect(formatPlan(selectDocuments(directory, directory, "text"))).toContain("Selected");
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], localFindings: [], coverage: [] })).toContain("Only purpose and colour");
+    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [] })).toContain("Jev gives a calibrated second opinion on opening purpose");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -184,7 +195,7 @@ test("complete exports, local title findings, unsure decisions and log failures 
     const log = JSON.parse(readFileSync(join(directory, ".iso-24495-4/jev-audit.jsonl"), "utf8").trim());
     expect(log.complete).toBe(true);
     expect(log.digest).toMatch(/^[a-f0-9]{64}$/);
-    expect(out.join("\n")).toContain("saves full judged document text locally");
+    expect(out.join("\n")).toContain("saves full judged opening text locally");
     dependencies.writeLog = () => {
       throw new Error("private");
     };
@@ -193,7 +204,8 @@ test("complete exports, local title findings, unsure decisions and log failures 
     expect(await run(["--jev", "--send", "--yes", "--json", join(directory, "missing/report.json")])).toBe(1);
     writeFileSync(file, "Words.\n");
     expect(await run(["--jev-preview", "--json", reportFile])).toBe(0);
-    expect(JSON.parse(readFileSync(reportFile, "utf8")).jev.localFindings[0].rule).toBe("opening-title");
+    expect(JSON.parse(readFileSync(reportFile, "utf8")).localFindings[0].rule).toBe("opening-title");
+    writeFileSync(file, "# Guide\n\nOpen the box.\n");
     dependencies.terminal = { inputIsTTY: true, outputIsTTY: true, prompt: async () => {
       rmSync(file);
       return "yes";
@@ -216,7 +228,7 @@ const REFUSAL = "front matter could not be recognised safely";
 const MECHANICAL_HEADING = "Mechanical findings\n| File | Line | Rule | Finding |\n";
 
 /** Dependencies whose transport keeps every request body and answers each one so that it passes. */
-function recordingDependencies(bodies: string[]): AuditDependencies {
+function recordingDependencies(bodies: string[]): WiredDependencies {
   return {
     env: { TYPESAFE_API_KEY: "key" }, now: () => new Date("2026-10-06T12:00:00Z"),
     terminal: { inputIsTTY: false, outputIsTTY: false, prompt: async () => "no" },
@@ -290,17 +302,17 @@ test("a leading block the calibrated guard does not recognise is refused in the 
     const run = auditRunner(directory, directory, out, warnings, () => dependencies);
 
     // Agreement is given on the preview, so the refusal has to be there.
-    expect(await run("design", [])).toBe(0);
+    expect(await run("design", ["--jev-preview"])).toBe(0);
     expect(out.join("\n")).toContain(`- tab.md: not sent, because its ${REFUSAL}.`);
     expect(out.join("\n")).toContain("Documents not sent: 1 of 3.");
-    expect(out.join("\n")).toContain("- space.md: 1 eligible openings, 1 eligible blocks, 2 requests.");
-    expect(out.join("\n")).toContain("Total: 4 requests, 8 questions.");
+    expect(out.join("\n")).toContain("- space.md: 1 opening request.");
+    expect(out.join("\n")).toContain("Total: 2 requests, 4 questions.");
     expect(warnings).toEqual([`warning: not sent: tab.md: ${REFUSAL}`]);
     expect(bodies).toHaveLength(0);
 
     const selection = selectDocuments(directory, directory);
     expect(selection.documents.map(document => [document.file, document.refusal, document.plan.candidates.length]))
-      .toEqual([["plain.md", undefined, 2], ["space.md", undefined, 2], ["tab.md", REFUSAL, 0]]);
+      .toEqual([["plain.md", undefined, 1], ["space.md", undefined, 1], ["tab.md", REFUSAL, 0]]);
     expect(selection.documents[0]?.plan).toEqual(planDocument(NO_BLOCK));
     expect(selection.documents[1]?.plan).toEqual(planDocument(SPACE_BLOCK));
     expect(selection.paths).toHaveLength(3);
@@ -308,7 +320,7 @@ test("a leading block the calibrated guard does not recognise is refused in the 
     const reportFile = join(directory, "report.json");
     out.length = 0;
     expect(await run("design", ["--send", "--yes", "--json", reportFile])).toBe(0);
-    expect(bodies).toHaveLength(4);
+    expect(bodies).toHaveLength(2);
     const sent = bodies.join("\n");
     expect(sent).toContain("Space instructions.");
     expect(sent).toContain("Plain instructions.");
@@ -326,7 +338,7 @@ test("a leading block the calibrated guard does not recognise is refused in the 
       expect(await run(mode, mode === "text" ? ["--jev-preview"] : [])).toBe(0);
       expect(out.join("\n"), mode).toContain("| `tab.md` | 8 | legalese | banned term \"shall\" |");
     }
-    expect(bodies).toHaveLength(4);
+    expect(bodies).toHaveLength(2);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -348,7 +360,7 @@ test("a refused document selected alone completes with nothing sent", async () =
     expect(bodies).toHaveLength(0);
     expect(out.join("\n")).toContain("Total: 0 requests, 0 questions.");
     expect(out.join("\n")).toContain("Documents not sent: 1 of 1.");
-    expect(logged).toEqual([[file]]);
+    expect(logged).toEqual([]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -380,7 +392,7 @@ test("the refusal covers any closed leading block the guard rejects, and nothing
     expect(refusalFor(TAB_BLOCK, "note.txt").refusal).toBeUndefined();
     expect(refusalFor(TAB_BLOCK, "note.txt").plan.candidates).toHaveLength(0);
 
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], localFindings: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
+    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
       .toContain("Not sent: " + String.fromCharCode(96) + `a${String.fromCharCode(92)}u001b[2Jb.md` + String.fromCharCode(96) + `, because its ${REFUSAL}.`);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -413,9 +425,9 @@ test("the Jev audit prints a file name, a finding and an excerpt without control
     // In a table the name is a code span. The preview is plain text, and names it bare.
     const tick = String.fromCharCode(96);
     expect(printed).toContain(`| ${tick}${shownName}${tick} | 3 | link-text | link text "here" describes no destination (https://x.invalid/ [2J ) |`);
-    expect(printed).toContain(`- ${shownName}: 1 eligible openings, 1 eligible blocks, 2 requests.`);
+    expect(printed).toContain(`- ${shownName}: 1 opening request.`);
     expect(printed).toContain("Excerpt: # Title [2J Use [here](https://x.invalid/ [2J ) for the guid |");
-    expect(printed).toContain("Excerpt: Use here for the guide. |");
+    expect(printed).toContain("Opening text (line breaks and other invisible characters escaped)");
     expect(bodies.length).toBeGreaterThan(0);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -429,10 +441,10 @@ test("the Jev audit prints a file name, a finding and an excerpt without control
 test("once a reply fails, no request that is still queued is sent", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-stop-"));
   try {
-    const file = join(directory, "doc.md");
-    const paragraphs = Array.from({ length: 20 }, (slot, index) => `Paragraph number ${index + 1} of the guide.`);
-    writeFileSync(file, `# Title\n\n${paragraphs.join("\n\n")}\n`);
-    expect(selectDocuments(file, directory).documents[0]?.plan.candidates).toHaveLength(21);
+    for (let index = 0; index < 21; index++) {
+      writeFileSync(join(directory, `opening-${index}.md`), `# Title ${index}\n\nOpen the box.\n`);
+    }
+    expect(selectDocuments(directory, directory).documents).toHaveLength(21);
     let sent = 0;
     let logged: { complete: boolean; digest: string } | undefined;
     const out: string[] = [];
@@ -449,7 +461,7 @@ test("once a reply fails, no request that is still queued is sent", async () => 
       },
     };
     const reportFile = join(directory, "report.json");
-    expect(await runAuditCli("design", ["bun", "cli", file, "--project-dir", directory, "--send", "--yes", "--json", reportFile], text => out.push(text), text => out.push(text), dependencies)).toBe(3);
+    expect(await runAuditCli("design", ["bun", "cli", directory, "--project-dir", directory, "--send", "--yes", "--json", reportFile], text => out.push(text), text => out.push(text), dependencies)).toBe(3);
     // One request for each of the four workers, which all started before any reply arrived.
     expect(sent).toBe(4);
     expect(logged?.complete).toBe(false);
@@ -458,9 +470,9 @@ test("once a reply fails, no request that is still queued is sent", async () => 
     expect(report.jev.results).toEqual([]);
     expect(out.join("\n")).toContain("Jev execution is incomplete.");
 
-    // The same document sends all 21 when nothing fails, so the 4 above is the stop and not a limit.
+    // The same selection sends all 21 when nothing fails, so the 4 above is the stop and not a limit.
     const bodies: string[] = [];
-    expect(await runAuditCli("design", ["bun", "cli", file, "--project-dir", directory, "--send", "--yes"], () => {}, () => {}, recordingDependencies(bodies))).toBe(0);
+    expect(await runAuditCli("design", ["bun", "cli", directory, "--project-dir", directory, "--send", "--yes"], () => {}, () => {}, recordingDependencies(bodies))).toBe(0);
     expect(bodies).toHaveLength(21);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -518,17 +530,17 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   const report: unknown = {
     complete: true, limitation: "test", evidence: [],
     notSent: [{ file: name, reason: REFUSAL }],
-    localFindings: [{ file: name, line: 1, rule: "missing-title", detail: "No  title." }],
     results: [{ file: name, line: 2, id: "block-1", rule: "purpose", band: "fail", score: "0.9", cutOff: "0.87", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
-    coverage: [{ file: name, checks: { purpose: { assessed: 1, pass: 0, fail: 1, unsure: 0, skipped: 0 } } }],
+    coverage: [{ file: name, checks: { purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } } }],
   };
   const findings = formatFindings(report as JevReport);
   expect(findings).not.toContain(override);
   expect(findings).toContain(`Not sent: ${tick}${shown}${tick}, because its ${REFUSAL}.`);
   // A detail is quoted wording, so its two spaces still become one.
-  expect(findings).toContain(`| ${cell} | 1 | local | missing-title | local | | | No title. |`);
+  const local = formatLocal([{ file: name, line: 1, rule: "missing-title", detail: "No  title." }]);
+  expect(local).toContain(`| ${cell} | 1 | missing-title | No title. |`);
   expect(findings).toContain(`| ${cell} | 2 | block-1 | purpose | fail | 0.9 | 0.87 | Unclear. Excerpt: Words. |`);
-  expect(findings).toContain(`| ${cell} | purpose | 1 | 0 | 1 | 0 | 0 |`);
+  expect(findings).toContain(`| ${cell} | purpose | 1 | 1 | 0 | 0 |`);
 
   const empty = { candidates: [], findings: [] };
   const selection: Selection = {
@@ -539,8 +551,8 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   expect(plan).not.toContain(override);
   expect(plan).toContain(`Selected: docs/${shown}`);
   expect(plan).toContain(`- ${shown}: not sent, because its ${REFUSAL}.`);
-  expect(plan).toContain(`- ${shown}2: 0 eligible openings, 0 eligible blocks, 0 requests.`);
-  expect(plan).toContain(`- ${shown}2: 0 bytes.`);
+  expect(plan).toContain(`- ${shown}2: 0 opening requests.`);
+  expect(plan).not.toContain(`- ${shown}2: 0 bytes.`);
   expect(plan).toContain(`locally to out  ${slash}u202e.json.`);
 
   // The warning for a refused document, and the table of mechanical findings, through the command.
@@ -599,9 +611,9 @@ test("the preview says, after its totals, that a request may be sent up to six t
 });
 
 test("the disclosure version names the text that says a request may be sent again and charged again", () => {
-  expect(DISCLOSURE_VERSION).toBe("0.8.0-r3");
+  expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
   const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [] };
-  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model ${MODEL}, disclosure 0.8.0-r3.`);
+  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model ${MODEL}, disclosure 0.8.0-r4.`);
 });
 
 // The preview said the send log held the digest, the paths and the time, and left out
@@ -723,7 +735,7 @@ for (const cause of CAUSES) {
       expect(result.stdout, mode).toContain(`Execution: incomplete.\nFailure: ${cause.words}\n`);
       // The stderr line below says the mechanical findings remain, so both audits print them.
       expect(result.stdout, mode).toStartWith(MECHANICAL_HEADING);
-      expect(result.stderr, mode).toEqual([`Jev execution is incomplete. ${cause.words} Jev verdicts were discarded; mechanical findings remain available.`]);
+      expect(result.stderr, mode).toEqual([`Jev execution is incomplete. ${cause.words} Jev verdicts were discarded; local findings remain available.`]);
       const report = JSON.parse(result.json);
       expect(report.mechanical.files["doc.md"], mode).toBeDefined();
       expect(report.jev.complete, mode).toBe(false);
@@ -751,8 +763,9 @@ test("each cause of a failed send has words of its own, and only the two busy st
 test("the failure shown is the first one, not one that ends later", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-first-failure-"));
   try {
-    const file = join(directory, "doc.md");
-    writeFileSync(file, `# Title\n\n${Array.from({ length: 8 }, (slot, index) => `Paragraph ${index + 1}.`).join("\n\n")}\n`);
+    for (let index = 0; index < 8; index++) {
+      writeFileSync(join(directory, `opening-${index}.md`), `# Title ${index}\n\nOpen the box.\n`);
+    }
     let calls = 0;
     const stdout: string[] = [];
     const stderr: string[] = [];
@@ -766,7 +779,7 @@ test("the failure shown is the first one, not one that ends later", async () => 
       writeLog: () => {},
     };
     const reportFile = join(directory, "report.json");
-    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--send", "--yes", "--json", reportFile], text => stdout.push(text), text => stderr.push(text), dependencies)).toBe(3);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--send", "--yes", "--json", reportFile], text => stdout.push(text), text => stderr.push(text), dependencies)).toBe(3);
     // The first request's one attempt, and six for each of the three others already started.
     expect(calls).toBe(19);
     const refused = `Jev refused the request with HTTP status 401. ${REFUSED_KEY}`;
@@ -840,7 +853,7 @@ test("a successful design send writes the same mechanical findings to its JSON a
     const textReport = join(directory, "text.json");
     const bodies: string[] = [];
     expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--send", "--yes", "--json", designReport], () => {}, () => {}, recordingDependencies(bodies))).toBe(0);
-    expect(bodies).toHaveLength(3);
+    expect(bodies).toHaveLength(1);
     expect(await runTextCli(["bun", "cli", file, "--project-dir", directory, "--jev-preview", "--json", textReport], () => {}, () => {}, { env: {} })).toBe(0);
     const report = JSON.parse(readFileSync(designReport, "utf8"));
     expect(report.jev.complete).toBe(true);
@@ -853,11 +866,6 @@ test("a successful design send writes the same mechanical findings to its JSON a
     rmSync(directory, { recursive: true, force: true });
   }
 });
-
-// Recorded from both audits at 5bfba04, before the design audit ran the text
-// audit: the digest of the sorted request bodies, and the send log's digest.
-const BODIES_BEFORE = "cc53a0c041d28f4deaee12e1979e0f36a347577d4c0ea9358777c8792563b171";
-const LOG_DIGEST_BEFORE = "349811b2efdc7372f8c2cb884ababa763efcb6599139b51e293414eff9baf3eb";
 
 test("running the text audit inside the design audit changes nothing that is sent or logged", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-design-unchanged-"));
@@ -873,9 +881,9 @@ test("running the text audit inside the design audit changes nothing that is sen
         digests.push(record.digest);
       };
       expect(await runAuditCli(mode, ["bun", "cli", file, "--project-dir", directory, ...(mode === "text" ? ["--jev"] : []), "--send", "--yes"], line => out.push(line), line => out.push(line), dependencies), mode).toBe(0);
-      expect(bodies, mode).toHaveLength(3);
-      expect(sha256(JSON.stringify([...bodies].sort())), mode).toBe(BODIES_BEFORE);
-      expect(digests, mode).toEqual([LOG_DIGEST_BEFORE]);
+      const opening = buildRequest("opening", { opening: MIXED_DOCUMENT.trim() });
+      expect(bodies, mode).toEqual([JSON.stringify(opening)]);
+      expect(digests, mode).toEqual([sha256(JSON.stringify([opening]))]);
       expect(out[0], mode).toContain(FINDING_ROW);
     }
   } finally {
@@ -884,9 +892,7 @@ test("running the text audit inside the design audit changes nothing that is sen
 });
 
 // The alt-text rule honours a decorative title on a reference definition, and
-// nothing it reads for that may change what is sent. Recorded from both audits
-// at c9715a3, before the title was read: the digest of the sorted request
-// bodies, and the send log's digest.
+// nothing it reads for that may change the opening request.
 const IMAGE_DOCUMENT = [
   "# Title",
   "",
@@ -901,8 +907,6 @@ const IMAGE_DOCUMENT = [
   "[guide]: https://example.com/guide 'The guide'",
   "",
 ].join("\n");
-const IMAGE_BODIES_BEFORE = "770e8e0fba6e2213153461166a6c44b98ada5e56b885c18952cc34b396584007";
-const IMAGE_LOG_DIGEST_BEFORE = "5f368c7034390124f7884e7ec0cb088500ca7ddc619d18c94341f5f1c3e50f49";
 
 test("reading a reference definition's title changes nothing that is sent or logged", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-image-title-unchanged-"));
@@ -917,9 +921,9 @@ test("reading a reference definition's title changes nothing that is sent or log
         digests.push(record.digest);
       };
       expect(await runAuditCli(mode, ["bun", "cli", file, "--project-dir", directory, ...(mode === "text" ? ["--jev"] : []), "--send", "--yes"], () => {}, () => {}, dependencies), mode).toBe(0);
-      expect(bodies, mode).toHaveLength(4);
-      expect(sha256(JSON.stringify([...bodies].sort())), mode).toBe(IMAGE_BODIES_BEFORE);
-      expect(digests, mode).toEqual([IMAGE_LOG_DIGEST_BEFORE]);
+      const opening = buildRequest("opening", { opening: IMAGE_DOCUMENT.split("\n\n[dec]:")[0] ?? "" });
+      expect(bodies, mode).toEqual([JSON.stringify(opening)]);
+      expect(digests, mode).toEqual([sha256(JSON.stringify([opening]))]);
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -932,41 +936,12 @@ test("reading a reference definition's title changes nothing that is sent or log
 // own, between the mechanical findings and the disclosure.
 const NO_TITLE = "Plain instructions for the reader.\n\nA second paragraph.\n";
 const LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `doc.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `doc.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
-// Recorded at 785094f, before a preview printed local findings. Each stdout digest
-// is of the printed text with the file's path replaced by "<file>", because the
-// disclosure names the full path of each selected file.
-const TITLED_PREVIEW_BEFORE = "40440cc44d7d275feaaa1482e80aa3331e08d765df5cf83cd8a5196a9b78f1c3";
-const NO_TITLE_PREVIEW_BEFORE = "cda38615d7dfc37a28a12622d97cee996bff9c2b824b0437e3e6db57a8ea9344";
-const NO_TITLE_SEND_BEFORE = "f09d0c6f0eaba71a3289ba9c49adb715e52387469e344aa1fcd47543383e719e";
-// The preview's JSON report as written once the checklist reading was added,
-// with filesNotReached and documentsNotSent in its run, with the seven
-// clauses the two-version comparison reads counted as fault clauses that
-// need the original version, and clauses 25a, 19d, 9b and 8a fault checks.
-const NO_TITLE_PREVIEW_JSON = "a0e7314a1e7e2517b86e632c79367a32a433d4d898f178f881a219a132188f5a";
-const NO_TITLE_PREVIEW_JSON_BEFORE = "aaa36ebb767b04dc1b8078dfd2cfaf7c9a6ea5e19e4a83c3da20b3b6292c42b1";
-const NO_TITLE_BODIES_BEFORE = "a7cbaf21c2f26888b27b828be090bb7ce0eb7a996f6a8d1cc3d708805443f68c";
-const NO_TITLE_LOG_DIGEST_BEFORE = "bfca057c543a67dff65f26fce00ec30afde49d0d3ec36624a6e6c9e83a8bd491";
-
-/**
- * What a command printed, joined by line breaks, with the file's full path
- * replaced by "<file>".
- *
- * @returns The text. A test fails here when the path was never printed, so a
- *     digest of the text cannot pass because nothing was replaced.
- */
-function printedWithoutPath(out: string[], file: string): string {
-  const shown = safePath(resolve(file));
-  const joined = out.join("\n");
-  expect(joined).toContain(`Selected: ${shown}`);
-  return joined.replaceAll(shown, "<file>");
-}
-
 /** How many times `rule` appears in `text`. */
 function occurrences(text: string, rule: string): number {
   return text.split(rule).length - 1;
@@ -991,7 +966,7 @@ test("a design preview of a document with no title prints its title finding once
     const bodies: string[] = [];
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory], text => out.push(text), text => err.push(text), recordingDependencies(bodies))).toBe(0);
+    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), recordingDependencies(bodies))).toBe(0);
     dropReading(out);
     expect(bodies).toHaveLength(0);
     expect(err).toEqual([]);
@@ -1001,25 +976,22 @@ test("a design preview of a document with no title prints its title finding once
     expect(out[1]).toBe(LOCAL_BLOCK);
     expect(out[2]).toBe(formatPlan(selectDocuments(file, directory)));
     expect(occurrences(out.join("\n"), "opening-title")).toBe(1);
-    // Without the new block, the preview prints exactly what it printed before.
-    expect(sha256(printedWithoutPath(out.filter((chunk, index) => index !== 1), file))).toBe(NO_TITLE_PREVIEW_BEFORE);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("a design preview of a titled document prints exactly what it printed before", async () => {
+test("a design preview of a titled document gives one request and has no missing-title finding", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-preview-titled-"));
   try {
     const file = join(directory, "doc.md");
     writeFileSync(file, NO_BLOCK);
     const out: string[] = [];
-    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory], text => out.push(text), text => out.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => out.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(out).toHaveLength(2);
     expect(out[1]).toBe(formatPlan(selectDocuments(file, directory)));
-    expect(out.join("\n")).not.toContain("Local findings");
-    expect(sha256(printedWithoutPath(out, file))).toBe(TITLED_PREVIEW_BEFORE);
+    expect(out.join("\n")).not.toContain("Local Markdown findings");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -1051,12 +1023,12 @@ test("the text audit's Jev preview prints the title finding as the design previe
 // sorts between the two titleless ones, so a preview that kept only the first one or
 // two documents, or kept creation order, prints a different block.
 const SEVERAL_LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `a.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "| `c.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "| `c.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
 
 /** Writes `c.md` and `a.md` with no title, then `b.md` with one, into `directory`. */
@@ -1073,7 +1045,7 @@ test("a design preview of a directory prints the title finding of each titleless
     expect(selectDocuments(directory, directory).documents.map(document => document.file)).toEqual(["a.md", "b.md", "c.md"]);
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(err).toEqual([]);
     expect(out).toHaveLength(3);
@@ -1111,12 +1083,12 @@ test("the text audit's Jev preview of a directory prints the title finding of ea
 // would print "a/z.md" first on Windows. The nested file also shows that the
 // block names a file by its path from the project, not by its name alone.
 const SHARED_NAME_LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `a.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "| `a/z.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "| `a/z.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
 
 /** Writes `a/z.md`, then `a.md`, both with no title, into `directory`. */
@@ -1132,7 +1104,7 @@ test("a design preview prints a file before the folder that shares its name", as
     writeSharedNameDocuments(directory);
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(err).toEqual([]);
     expect(out).toHaveLength(3);
@@ -1167,13 +1139,13 @@ test("the text audit's Jev preview prints a file before the folder that shares i
 // "b.md", "C.md", as does NTFS when nothing sorts. Comparing names alone, or
 // listing files before folders, gives "C.md", "b.md", "a/z.md".
 const MIXED_CASE_LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `C.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "| `a/z.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "| `b.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `C.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "| `a/z.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "| `b.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
 
 /** Writes `b.md`, then `a/z.md`, then `C.md`, all with no title, into `directory`. */
@@ -1190,7 +1162,7 @@ test("a design preview orders title findings by the full path's character codes"
     writeMixedCaseDocuments(directory);
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(err).toEqual([]);
     expect(out).toHaveLength(3);
@@ -1221,11 +1193,12 @@ test("the text audit's Jev preview orders title findings by the full path's char
 // disclosure instead. The refused document sorts first, so a preview that stopped
 // at it would print no block at all.
 const AFTER_REFUSED_LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `b.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "| `b.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
 
 /** Writes `a.md`, refused for its leading block and with no title, then `b.md` with no title, into `directory`. */
@@ -1241,13 +1214,13 @@ test("a design preview prints the title finding of a document that follows a ref
     expect(selectDocuments(directory, directory).documents.map(document => [document.file, document.refusal])).toEqual([["a.md", REFUSAL], ["b.md", undefined]]);
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(err).toEqual(["warning: not sent: a.md: front matter could not be recognised safely"]);
     expect(out).toHaveLength(3);
     expect(out[1]).toBe(AFTER_REFUSED_LOCAL_BLOCK);
-    expect(out[2]).toContain("\n- a.md: not sent, because its front matter could not be recognised safely.\n- b.md: 0 eligible openings, 2 eligible blocks, 2 requests.\n");
-    expect(occurrences(out.join("\n"), "opening-title")).toBe(1);
+    expect(out[2]).toContain("\n- a.md: not sent, because its front matter could not be recognised safely.\n- b.md: 0 opening requests.\n");
+    expect(occurrences(out.join("\n"), "opening-title")).toBe(2);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -1265,8 +1238,8 @@ test("the text audit's Jev preview prints the title finding of a document that f
     expect(err).toEqual(["warning: not sent: a.md: front matter could not be recognised safely"]);
     expect(out).toHaveLength(3);
     expect(out[1]).toBe(AFTER_REFUSED_LOCAL_BLOCK);
-    expect(out[2]).toContain("\n- a.md: not sent, because its front matter could not be recognised safely.\n- b.md: 0 eligible openings, 2 eligible blocks, 2 requests.\n");
-    expect(occurrences(out.join("\n"), "opening-title")).toBe(1);
+    expect(out[2]).toContain("\n- a.md: not sent, because its front matter could not be recognised safely.\n- b.md: 0 opening requests.\n");
+    expect(occurrences(out.join("\n"), "opening-title")).toBe(2);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -1275,11 +1248,11 @@ test("the text audit's Jev preview prints the title finding of a document that f
 // The block names a file by its path from the project, with "/" between folders on
 // every host, as the mechanical findings table does.
 const NESTED_LOCAL_BLOCK = [
-  "Local findings",
-  "| File | Line | Item | Check | Band | Score | Cut-off | Finding |",
-  "|------|------|------|-------|------|-------|---------|---------|",
-  "| `sub/doc.md` | 1 | local | opening-title | local | | | Add a level-1 document title. Purpose assessment is skipped without one. |",
-  "Local findings are made on this machine and are never sent.",
+  "Local Markdown findings",
+  "| File | Line | Rule | Finding |",
+  "|------|------|------|---------|",
+  "| `sub/doc.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "Local findings stay on this machine.",
 ].join("\n");
 
 /** Writes `sub/doc.md`, with no title, into `directory`. */
@@ -1294,7 +1267,7 @@ test("a design preview names a nested document by its path from the project", as
     writeNestedDocument(directory);
     const out: string[] = [];
     const err: string[] = [];
-    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
+    expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory, "--jev-preview"], text => out.push(text), text => err.push(text), { env: {} })).toBe(0);
     dropReading(out);
     expect(err).toEqual([]);
     expect(out).toHaveLength(3);
@@ -1320,32 +1293,24 @@ test("the text audit's Jev preview names a nested document by its path from the 
   }
 });
 
-test("printing the title finding leaves a preview's JSON report as it was", async () => {
+test("a preview writes the title finding with local findings in JSON", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-preview-title-json-"));
   try {
     const file = join(directory, "doc.md");
     writeFileSync(file, NO_TITLE);
     const reportFile = join(directory, "report.json");
-    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--json", reportFile], () => {}, () => {}, { env: {} })).toBe(0);
-    const written = readFileSync(reportFile, "utf8");
-    // The bytes as written, so a change to how the report is written fails here.
-    expect(sha256(written)).toBe(NO_TITLE_PREVIEW_JSON);
-    const report = JSON.parse(written);
-    expect(Object.keys(report).at(-1)).toBe("checklist");
-    delete report.checklist;
-    // Without the checklist key, the report holds what it held before the
-    // reading, key for key and in the same order.
-    const json = JSON.stringify(report, null, 2);
-    expect(JSON.parse(json).jev.localFindings).toEqual([{ file: "doc.md", line: 1, rule: "opening-title", detail: "Add a level-1 document title. Purpose assessment is skipped without one." }]);
-    expect(sha256(json)).toBe(NO_TITLE_PREVIEW_JSON_BEFORE);
+    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--jev-preview", "--json", reportFile], () => {}, () => {}, { env: {} })).toBe(0);
+    const report = JSON.parse(readFileSync(reportFile, "utf8"));
+    expect(Object.keys(report)).toEqual(["mechanical", "localFindings", "jev", "preview", "checklist"]);
+    expect(report.localFindings).toEqual([{ file: "doc.md", line: 1, rule: "opening-title", detail: "Add a level-1 document title. Purpose assessment is skipped without one." }]);
+    expect(report.jev.results).toEqual([]);
+    expect(report.jev.coverage[0].eligibleOpenings).toBe(0);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-// A send already printed the title finding with the Jev findings. The preview's new
-// block is left out of a send, so the finding is not printed twice.
-test("a design send of a document with no title sends, logs and prints exactly what it did before", async () => {
+test("a design send of a document with no title keeps the local finding and sends nothing", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-send-title-"));
   try {
     const file = join(directory, "doc.md");
@@ -1359,12 +1324,11 @@ test("a design send of a document with no title sends, logs and prints exactly w
     };
     expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--send", "--yes"], text => out.push(text), text => out.push(text), dependencies)).toBe(0);
     dropReading(out);
-    expect(bodies).toHaveLength(2);
-    expect(sha256(JSON.stringify([...bodies].sort()))).toBe(NO_TITLE_BODIES_BEFORE);
-    expect(digests).toEqual([NO_TITLE_LOG_DIGEST_BEFORE]);
-    expect(out.join("\n")).not.toContain("Local findings");
+    expect(bodies).toEqual([]);
+    expect(digests).toEqual([]);
+    expect(out[1]).toBe(LOCAL_BLOCK);
     expect(occurrences(out.join("\n"), "opening-title")).toBe(1);
-    expect(sha256(printedWithoutPath(out, file))).toBe(NO_TITLE_SEND_BEFORE);
+    expect(out[2]).toContain("Total: 0 requests, 0 questions.");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -1408,7 +1372,7 @@ test("every route sets a doubtful document aside by name, counts it as skipped, 
     expect(exits).toEqual([0, 0, 0]);
     // One warning from each of the three runs.
     expect(err.filter(line => line.startsWith(`warning: ${reason}:`))).toHaveLength(3);
-    expect(out.join("\n")).not.toContain("doubt.md: 1 eligible");
+    expect(out.join("\n")).not.toContain("doubt.md: 1 opening");
     const text = JSON.parse(readFileSync(join(directory, "text.json"), "utf8"));
     expect([Object.keys(text.files), text.skipped.length, text.setAside]).toEqual([["plain.md"], 1, [{ path: "doubt.md", reason }]]);
     const design = JSON.parse(readFileSync(join(directory, "design.json"), "utf8"));
@@ -1536,6 +1500,107 @@ test("a comparison whose original is set aside names it and the reason, and comp
     expect(out.join("\n")).not.toContain("Kept 0");
     const report = JSON.parse(readFileSync(join(directory, "report.json"), "utf8"));
     expect(report.restructure.notCompared).toEqual([{ version: "before", path: "old.md", reason: "set aside, because its code blocks may be read differently from CommonMark" }]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("offline Markdown checks keep their findings when the Jev catalogue cannot be read", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-offline-"));
+  try {
+    const file = join(directory, "doc.md");
+    const report = join(directory, "report.json");
+    writeFileSync(file, "# Guide\n\n## Action\n\nThe supplier shall press the red button.\n\nOpen the [guide](https://example.com/blue).\n\nPick the mauve one.\n");
+    const bodies: string[] = [];
+    const dependencies = recordingDependencies(bodies);
+    let validationCalls = 0;
+    dependencies.client.validate = () => {
+      validationCalls++;
+      throw new Error("unavailable catalogue");
+    };
+
+    for (const run of [runDesignCli, runTextCli]) {
+      const output: string[] = [];
+      expect(await run(["bun", "cli", file, "--project-dir", directory, "--json", report], text => output.push(text), () => {}, dependencies)).toBe(0);
+      const text = output.join("\n");
+      expect(text).toContain("legalese");
+      expect(text).toContain("opening-prose");
+      expect(text).toContain("No opening prose found");
+      expect(text).toContain("colour-reference");
+      expect(text).toContain("Check this colour reference");
+      expect(text).not.toContain("Transmission preview");
+      const json = JSON.parse(readFileSync(report, "utf8"));
+      expect(json.localFindings.map(({ line, rule }: { line: number; rule: string }) => [line, rule])).toEqual([[1, "opening-prose"], [5, "colour-reference"]]);
+      expect(json.jev).toBeUndefined();
+    }
+    expect(validationCalls).toBe(0);
+
+    for (const options of [["--jev-preview"], ["--send", "--yes"]]) {
+      const output: string[] = [];
+      expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--json", report, ...options], text => output.push(text), () => {}, dependencies)).toBe(3);
+      expect(output.join("\n")).toContain("legalese");
+      expect(output.join("\n")).toContain("opening-prose");
+      expect(output.join("\n")).toContain("colour-reference");
+      expect(JSON.parse(readFileSync(report, "utf8")).localFindings).toHaveLength(2);
+    }
+    expect(validationCalls).toBe(2);
+    expect(bodies).toEqual([]);
+
+    delete dependencies.client.validate;
+    dependencies.client.fetch = async () => Response.json({ model: "unavailable-pinned-model" });
+    const output: string[] = [];
+    expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--json", report, "--send", "--yes"], text => output.push(text), () => {}, dependencies)).toBe(3);
+    expect(output.join("\n")).toContain("Execution: incomplete.");
+    expect(output.join("\n")).toContain("opening-prose");
+    expect(output.join("\n")).toContain("colour-reference");
+    const failed = JSON.parse(readFileSync(report, "utf8"));
+    expect(failed.localFindings).toHaveLength(2);
+    expect(failed.jev.results).toEqual([]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the purpose preview and transport share the calibrated opening alone", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-purpose-"));
+  try {
+    const file = join(directory, "doc.md");
+    const titleAndOpening = "# Door guide\n\nOpen the green door.";
+    const later = "EXCLUDED_LATER_TEXT";
+    writeFileSync(file, titleAndOpening + "\n\n## After the opening\n\n" + later + "\n");
+    const bodies: string[] = [];
+    const dependencies = recordingDependencies(bodies);
+    const output: string[] = [];
+    const run = auditRunner(file, directory, output, [], () => dependencies);
+
+    expect(await run("design", ["--jev-preview"])).toBe(0);
+    expect(bodies).toEqual([]);
+    expect(output.join("\n")).toContain("Total: 1 request, 2 questions.");
+    expect(output.join("\n")).toContain("reader companion question");
+    expect(output.join("\n")).not.toContain("position companion question");
+    expect(output.join("\n")).not.toContain(later);
+    expect(output.join("\n")).toContain(safePathCode(titleAndOpening, false));
+
+    expect(await run("design", ["--send", "--yes"])).toBe(0);
+    expect(bodies).toHaveLength(1);
+    const body = JSON.parse(bodies[0] ?? "");
+    expect(body.model).toBe(MODEL);
+    expect(body.state).toEqual({ opening: titleAndOpening });
+    expect(Object.keys(body.questions)).toEqual(["purpose", "reader"]);
+    expect(bodies[0]).toBe(JSON.stringify(buildRequest("opening", { opening: titleAndOpening })));
+    expect(output.join("\n")).toContain("colour-reference");
+
+    dependencies.client.fetch = async () => Response.json({
+      model: MODEL,
+      answers: {
+        purpose: { type: "choice", choice: "task_only", confidence: 0.9, probabilities: { both: 0.02, task_only: 0.9, scope_only: 0.04, neither: 0.04 } },
+        reader: { type: "noul", noul: 0.5 },
+      },
+    });
+    output.length = 0;
+    expect(await run("design", ["--send", "--yes"])).toBe(0);
+    expect(output.join("\n")).toContain("Add an explicit reader's task and document scope in the opening.");
+    expect(output.join("\n")).not.toContain("Neither the reader's task");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
