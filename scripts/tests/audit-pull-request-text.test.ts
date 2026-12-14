@@ -579,3 +579,21 @@ function message(thrown: unknown): string {
 function failure(code: string): Error {
   return Object.assign(new Error(`${code}: hunter2`), { code });
 }
+
+describe("a description whose code blocks may be read differently from CommonMark", () => {
+  test("is set aside by name, not reported as clean, and does not block", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "pr-set-aside-"));
+    try {
+      const description = join(workspace, "description.md");
+      writeFileSync(description, "# T\n\n<!-- c -->~~~\n\n~~~\n\nWe did this in order to help.\n");
+      const stdout: string[] = [];
+      expect(runCli(["bun", "cli", description], (text) => stdout.push(text), () => {}, realDependencies(ROOT, undefined))).toBe(0);
+      const printed = stdout.join("\n");
+      expect(printed).toContain("set aside, because its code blocks may be read differently from CommonMark");
+      expect(printed).toContain("The description was not checked");
+      expect(printed).not.toContain("Finding count");
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});

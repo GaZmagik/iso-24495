@@ -32,6 +32,7 @@ import { renderInline, renderInlineCode } from "./inline-wording.ts";
 import { figureFound, figureValues, foundIn, pairReworded, PIPE_ESCAPE, tablesFrom, WEIGHING_BUDGET, type FigureValue, type Found, type Meter, type ReworkedPair } from "./rewording.ts";
 import { inlineText, locateSentences, markdownLinks, normaliseReference, structure, tableCells, type ListStep, type LocatedSentence, type MarkdownLink, type Reading } from "./parse.ts";
 import { safeCell, safePathCode } from "./safe-text.ts";
+import { blocksInDoubt, SET_ASIDE_REASON } from "./block-doubt.ts";
 
 /** A unit that is one slot Part 5 tells a restructure to leave where nothing serves, and nothing else. */
 const ONE_SLOT = /^\[Author needed:[^\]]*\]$/;
@@ -93,6 +94,13 @@ const IN_DOUBT_LINE = "The comparison reads the new version as leaving markup op
  */
 const PAIRING_BUDGET = 1_000_000;
 
+/** How each version a comparison set aside is named in print and in the report. */
+const SET_ASIDE_NAMES: Readonly<Record<SetAsideVersion, { printed: string; reported: "before" | "after" | "authorText" }>> = {
+  before: { printed: "the original", reported: "before" },
+  after: { printed: "the new version", reported: "after" },
+  author: { printed: "the author's wording", reported: "authorText" },
+};
+
 /** How many characters of a unit a report quotes. */
 const EXCERPT_LENGTH = 60;
 
@@ -105,9 +113,17 @@ const EXCERPT_LENGTH = 60;
  *     An added unit that matches it comes from the author.
  * @param reading How every text is read. Front matter is not compared unless
  *     `frontMatter` is false, which reads it as text.
- * @returns What `compareUnits` returns for the units of each text.
+ * @returns What `compareUnits` returns for the units of each text. When
+ *     `blocksInDoubt` names any of the texts, every text counts as having
+ *     no units, so nothing is reported moved, dropped or added, and
+ *     `setAside` names each text it named. There `parse.ts` and CommonMark
+ *     may read code blocks differently, and a unit could be text a renderer
+ *     shows as code.
  */
 export function compareVersions(before: string, after: string, authorText: string | null, reading: Reading = {}): Comparison {
+  const roles: Array<[SetAsideVersion, string | null]> = [["before", before], ["after", after], ["author", authorText]];
+  const setAside = roles.filter(role => role[1] !== null && blocksInDoubt(role[1], reading)).map(role => role[0]);
+  if (setAside.length > 0) return { ...compareUnits([], [], []), setAside };
   return compareUnits(documentUnits(before, reading), documentUnits(after, reading), authorText === null ? [] : documentUnits(authorText, reading), after);
 }
 
@@ -320,6 +336,13 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     "| Kind | Before | After | Finding |",
     "|------|--------|-------|---------|",
   ];
+  if (comparison.setAside !== undefined) {
+    for (const version of comparison.setAside) {
+      lines.push(`Not compared: ${SET_ASIDE_NAMES[version].printed} ${safePathCode(setAsidePath(version, paths))} was ${SET_ASIDE_REASON}.`);
+    }
+    lines.push("Not compared.");
+    return lines.join("\n");
+  }
   for (const unit of comparison.dropped) {
     lines.push(`| dropped | ${unit.line} | | No unchanged copy is in the new version: ${quoted(unit.key)} |`);
   }
@@ -398,7 +421,18 @@ export function comparisonReport(comparison: Comparison, paths: ComparedPaths): 
     values: comparison.values.map(value => ({ before: value.unit.line, after: value.after, kind: value.kind, value: excerpt(value.value), excerpt: excerpt(value.unit.key) })),
     weighed: comparison.weighed,
     valuesInDoubt: comparison.valuesInDoubt,
+    ...(comparison.setAside === undefined ? {} : {
+      notCompared: comparison.setAside.map(version => ({ version: SET_ASIDE_NAMES[version].reported, path: setAsidePath(version, paths), reason: SET_ASIDE_REASON })),
+    }),
   };
+}
+
+/** A version a comparison can set aside: the original, the new version or the author's wording. */
+export type SetAsideVersion = "before" | "after" | "author";
+
+/** The path of a set-aside version, as the comparison was given it. */
+function setAsidePath(version: SetAsideVersion, paths: ComparedPaths): string {
+  return (version === "author" ? paths.authorText : paths[version]) ?? "";
 }
 
 /** One unit of wording: what holds it, the line it starts on, and its text. */
@@ -456,6 +490,8 @@ export interface OrderedPair extends KeptPair {
 
 /** Two versions matched, as `compareUnits` describes. */
 export interface Comparison {
+  /** Each version `blocksInDoubt` named, when it named any; nothing is then compared. */
+  readonly setAside?: readonly SetAsideVersion[];
   readonly before: readonly Unit[];
   readonly after: readonly Unit[];
   readonly author: readonly Unit[];
@@ -548,6 +584,8 @@ export interface RestructureReport {
   values: Array<{ before: number; after: number | null; kind: "number" | "code"; value: string; excerpt: string }>;
   weighed: boolean;
   valuesInDoubt: boolean;
+  /** Each version set aside unread, with the reason. Present only when there is one, and nothing was then compared. */
+  notCompared?: Array<{ version: "before" | "after" | "authorText"; path: string; reason: string }>;
 }
 
 /** One unit in a report: its line, its kind and its first 60 characters. */

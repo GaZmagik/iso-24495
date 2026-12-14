@@ -36,6 +36,7 @@ import { pathFailure, writeTextFile } from "./lib/failure.ts";
 import { skippedEntryWarning } from "./lib/safe-text.ts";
 import { itemAt } from "./lib/item-at.ts";
 import { factsFor, finishDeclared, formatDeclared, readDocumentFacts, recordDeclared, startDeclared, type DeclaredRun } from "./lib/document-facts.ts";
+import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "./lib/block-doubt.ts";
 
 /**
  * Audits a corpus directory and prints the count of findings for each rule.
@@ -99,8 +100,9 @@ export function runCli(
     const declaredRun = startDeclared(readDocumentFacts(dir));
     const findings = auditCorpus(dir, (path) => skipped.push(path), readFileSync, declaredRun);
     const declared = finishDeclared(declaredRun);
+    const setAside = new Set(findings.setAside?.map(entry => join(dir, entry.path)));
     for (const path of skipped) {
-      stderr(skippedEntryWarning(path));
+      stderr(setAside.has(join(path)) ? setAsideWarning(path) : skippedEntryWarning(path));
     }
     if (jsonPath !== undefined) {
       const problem = writeTextFile(jsonPath, JSON.stringify({ ...findings, declared }, null, 2), "--json");
@@ -139,7 +141,8 @@ type ReadTextFile = (path: string, encoding: "utf8") => string;
  *
  * @param dir The corpus directory.
  * @param onSkip Called with the path of each entry or file that could not be
- *     read. Such a file has no entry in the result.
+ *     read, and of each document `blocksInDoubt` names, which is listed in
+ *     `setAside` with its reason. Neither has an entry in `files`.
  * @param readText Replaces the file reader.
  * @param declared The run's record of declared facts, from
  *     `readDocumentFacts` through `startDeclared`. Each file read is
@@ -168,6 +171,11 @@ export function auditCorpus(
       text = readText(path, "utf8");
     } catch {
       onSkip?.(path);
+      continue;
+    }
+    if (blocksInDoubt(text)) {
+      onSkip?.(path);
+      (findings.setAside ??= []).push({ path: key, reason: SET_ASIDE_REASON });
       continue;
     }
     const markdown = /\.(?:md|markdown)$/i.test(path);
@@ -236,6 +244,12 @@ const HEADING_WORD_LIMIT = ENGINE_THRESHOLDS.headingWordLimit;
  * is true. It defaults to false, so a caller that passes no options gets the
  * other rules alone, and nothing in the result says that layout was skipped.
  *
+ * No rule reads a document that `blocksInDoubt` names, where `parse.ts`
+ * and CommonMark may read code blocks differently, so every rule could
+ * report text a renderer shows as code, or miss text it hides. The result
+ * is then empty, so a true finding is lost and no false one is given. The
+ * commands set such a document aside before this, and name it.
+ *
  * @param text The whole document, with any line ending.
  * @param options `markdown` turns the layout rules on; pass true for a
  *     Markdown file and leave it unset for plain text. `fileName` only
@@ -253,6 +267,7 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
   // Every rule re-reads the text, so each is told the same thing about front matter.
   const frontMatter = options.frontMatter;
   const reading: Reading = frontMatter === undefined ? {} : { frontMatter };
+  if (blocksInDoubt(text, reading)) return [];
   const prose = proseLengthFindings(text, reading);
   const fileName = options.fileName;
   // Each rule's findings are added one at a time. A rule can give one finding

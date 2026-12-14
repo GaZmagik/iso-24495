@@ -15,6 +15,7 @@
 import { appendFileSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { auditText, configHash, isAuditedDocument, projectAcronyms } from "../skills/iso-24495-4/scripts/audit-corpus.ts";
 import { unexpectedKind } from "../skills/iso-24495-4/scripts/lib/failure.ts";
+import { blocksInDoubt, SET_ASIDE_REASON } from "../skills/iso-24495-4/scripts/lib/block-doubt.ts";
 import { drawsNothing } from "../skills/iso-24495-4/scripts/lib/safe-text.ts";
 import type { Violation } from "../skills/iso-24495-4/scripts/lib/types.ts";
 import { formatFindings } from "../skills/iso-24495-text-audit/scripts/audit-text.ts";
@@ -276,6 +277,13 @@ function verdict(path: string, text: string, dependencies: Dependencies): { exit
     return {
       exit: 3,
       parts: ["The audit did not run, because it reads a file ending in .md, .markdown or .txt and was given another ending. The description was not checked."],
+    };
+  }
+  // Read as the audit reads it here, with no front matter.
+  if (blocksInDoubt(text, { frontMatter: false })) {
+    return {
+      exit: 0,
+      parts: [`The description was ${SET_ASIDE_REASON}. The description was not checked, and this does not block the pull request.`],
     };
   }
   let violations: Violation[];
