@@ -1565,9 +1565,11 @@ test("the purpose preview and transport share the calibrated opening alone", asy
   const directory = mkdtempSync(join(tmpdir(), "jev-purpose-"));
   try {
     const file = join(directory, "doc.md");
-    const titleAndOpening = "# Door guide\n\nOpen the green door.";
+    const titleAndOpening = "# Door guide\n\nOpen the green door.\n\nFind the handle.\n\n| Part | Location |\n| --- | --- |\n| Handle | Left |\n\n![Door diagram](door.png)";
     const later = "EXCLUDED_LATER_TEXT";
-    writeFileSync(file, titleAndOpening + "\n\n## After the opening\n\n" + later + "\n");
+    const code = "EXCLUDED_CODE";
+    const markdown = titleAndOpening.replace("\n\nFind", "\n\n- Find");
+    writeFileSync(file, markdown + "\n\n```\n" + code + "\n```\n\n## After the opening\n\n" + later + "\n");
     const bodies: string[] = [];
     const dependencies = recordingDependencies(bodies);
     const output: string[] = [];
@@ -1579,7 +1581,10 @@ test("the purpose preview and transport share the calibrated opening alone", asy
     expect(output.join("\n")).toContain("reader companion question");
     expect(output.join("\n")).not.toContain("position companion question");
     expect(output.join("\n")).not.toContain(later);
+    expect(output.join("\n")).not.toContain(code);
     expect(output.join("\n")).toContain(safePathCode(titleAndOpening, false));
+    expect(output.join("\n")).toContain("The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document. The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.");
+    expect(output.join("\n")).not.toContain("only paragraphs");
 
     expect(await run("design", ["--send", "--yes"])).toBe(0);
     expect(bodies).toHaveLength(1);

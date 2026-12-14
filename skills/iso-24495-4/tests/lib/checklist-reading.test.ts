@@ -379,7 +379,7 @@ const BOTH = { type: "choice", choice: "both", confidence: 0.8, probabilities: {
 /**
  * A digest of the purpose-only disclosure for `GUIDE` with `doc.md` as its selected path.
  */
-const PURPOSE_PLAN_DIGEST = "425c7334b6e0291e9edabba639b0b8254ec9dd3517b5cd7900685d329e95390d";
+const PURPOSE_PLAN_DIGEST = "a31aa7fc0c4aa332aa1c8c0376b8548e05da9b68acc05fc7415a71cacc4a58bf";
 
 /** The reading a run prints, from its second line. The other three lines are the same for every run. */
 function printedReading(line2: string): string {

@@ -245,12 +245,12 @@ The opening and colour prompts leave the judgement to the user.
 The default command stays deterministic, offline, free and independent of credentials.
 Jev options require an explicit user request and apply only to Markdown.
 
-Both audits send the same opening request. It carries the title and text under it before the next heading, plus the purpose and reader questions.
+Both audits send the same opening request. It carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
 Jev provides a calibrated purpose result. The client validates the reader answer and discards it.
 Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting them.
 
 Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
-Show the full disclosure to the user, including selected files, payloads, companion questions, model, privacy links and possible charges.
+Show the full disclosure to the user, including selected files, each proposed opening, the question names, the model, privacy links and possible charges.
 Also show any local findings, such as a missing title, which the preview prints just before it.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.

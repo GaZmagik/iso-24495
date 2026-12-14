@@ -243,7 +243,7 @@ Use `--jev-preview` in either audit to preview a send.
 The design audit uses `--send` to request a send and the text audit uses `--jev --send`.
 
 The preview shows the exact opening text for each request, with invisible characters escaped.
-Each request carries the first level-1 title and text up to the next heading, the model ID, and the purpose and reader questions.
+Each request carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
 Only the purpose answer produces a decision.
 The client validates the reader answer and discards it.
 

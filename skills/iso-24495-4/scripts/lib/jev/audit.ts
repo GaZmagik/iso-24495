@@ -394,7 +394,7 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
   return [
     `Transmission preview: TypeSafe, model ${MODEL}, disclosure ${DISCLOSURE_VERSION}.`,
     "With your agreement, TypeSafe receives one request per eligible Markdown opening. Each request contains the opening text shown below, the model ID, and the full wording of the purpose and reader questions.",
-    "The opening starts with the first level-1 title and ends before the next heading. The payload includes only paragraphs within that opening.",
+    "The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document. The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.",
     "Charges may apply. Pricing and retention have not been checked.",
     "Privacy terms: https://typesafe.ai/legal/privacy-policy and https://typesafe.ai/legal/data-processing.",
     ...selection.paths.map(path => `Selected: ${safePath(path)}`),

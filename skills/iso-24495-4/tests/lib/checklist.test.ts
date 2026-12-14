@@ -139,7 +139,7 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
     id: "10c", demand: "No meaning rides on a device alone.", state: "advisory",
     checks: [{ rule: "colour-reference", kind: "offline" }], needs: ["markdown"],
     limits: [
-      "It prompts for common English colour words in visible Markdown prose. It misses other shades, colour codes, and references in headings, tables, images or code blocks.",
+      "It prompts for common English colour words in visible Markdown prose. It misses other shades, colour codes and words in headings, tables or code blocks. It also misses colour shown only in images and words in HTML image alternative text.",
       "It also prompts when a colour word has another meaning or the text already identifies the item. The reader decides whether colour carries meaning on its own.",
     ],
   },

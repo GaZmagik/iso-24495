@@ -24,11 +24,11 @@ The user decides whether each matters to their readers.
 Use Jev only when the user asks for a second opinion on opening purpose.
 Add `--jev-preview` to the offline command.
 
-Show the full disclosure, including the text of each proposed opening request, the question pair, TypeSafe, the model and the payload totals.
+Show the full disclosure, including each proposed opening, the names of the purpose and reader questions, TypeSafe, the model and the payload totals.
 The preview escapes line breaks and other invisible characters in the opening text.
-The request contains the first Markdown level-1 title and the text under it up to the next heading, as shown.
-There is one request per eligible opening.
-Only paragraphs inside the opening are included.
+Each eligible opening has one request containing the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
+The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document.
+The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
