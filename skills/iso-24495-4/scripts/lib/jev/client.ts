@@ -224,24 +224,19 @@ async function transport(body: string, key: string, send: Fetch, clock: Clock, s
   const controller = new AbortController();
   const interrupted = Promise.withResolvers<never>();
   const cancel = cancellation(interrupted, controller);
-  // Unset until the timer is made, so that a clock which throws leaves nothing to cancel.
-  let cancelTimer: (() => void) | undefined;
   signal?.addEventListener("abort", cancel, { once: true });
-  // Everything after the listener is added sits inside the try, so the clean-up below is always reached.
   try {
-    cancelTimer = clock.schedule(() => {
+    const timer = { cancel: clock.schedule(() => {
       interrupted.reject(new TransportError());
       controller.abort();
-    }, TIMEOUT_MS);
-    return await Promise.race([interrupted.promise, send(ENDPOINT, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body, signal: controller.signal }).then(async response => ({ status: response.status, text: await response.text() }))]);
-  } finally {
-    // The removal has a finally of its own, so it happens even when cancelling the timer throws.
-    // That error is not caught here: it surfaces in place of the answer, as it did before.
+    }, TIMEOUT_MS) };
     try {
-      cancelTimer?.();
+      return await Promise.race([interrupted.promise, send(ENDPOINT, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body, signal: controller.signal }).then(async response => ({ status: response.status, text: await response.text() }))]);
     } finally {
-      signal?.removeEventListener("abort", cancel);
+      timer.cancel();
     }
+  } finally {
+    signal?.removeEventListener("abort", cancel);
   }
 }
 

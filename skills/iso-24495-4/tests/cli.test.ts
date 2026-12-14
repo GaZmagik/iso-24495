@@ -613,6 +613,9 @@ describe("command line entry files", () => {
         .map((violation) =>
           // The table writes the file as a code span, and this path holds no backtick.
           `| ${String.fromCharCode(96)}${file}${String.fromCharCode(96)} | ${violation.line} | ${violation.rule} | ${violation.detail} |`));
+      const localRows = (savedAudit.localFindings as Array<{ file: string; rule: string; line: number; detail: string }>).map(finding =>
+        `| ${String.fromCharCode(96)}${finding.file}${String.fromCharCode(96)} | ${finding.line} | ${finding.rule} | ${finding.detail} |`);
+      expect(localRows).toHaveLength(1);
       expect(savedRows.length, "the probe must produce findings").toBeGreaterThan(0);
       expect(
         rows(printedAudit.stdout.join("\n")),
@@ -620,6 +623,8 @@ describe("command line entry files", () => {
       ).toEqual([
         "| File | Line | Rule | Finding |",
         ...savedRows,
+        "| File | Line | Rule | Finding |",
+        ...localRows,
       ]);
 
       // The summary line as well as the table. A review saved a total of one

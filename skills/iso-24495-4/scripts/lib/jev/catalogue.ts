@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * The two places in a document Jev is asked about: the opening under the
- * title, and a block of prose.
+ * The two request shapes preserved in the calibration record.
  */
 export type RequestKind = "opening" | "block";
 /**
@@ -59,11 +58,22 @@ export function buildRequest(kind: RequestKind, state: Record<string, string | n
  *
  * @returns One entry for each gate in `results-r11.json`, read from disk on
  *     every call.
- * @throws Whatever `validateCalibration` throws, which runs first.
+ * @throws An error when the reviewed files cannot be read or their digests differ.
  */
 export function calibrationEvidence(): GateEvidence[] {
-  validateCalibration();
-  return JSON.parse(readFileSync(join(import.meta.dir, "results-r11.json"), "utf8")).gates;
+  return JSON.parse(readReviewedCalibration(readFileSync).catalogue.toString("utf8")).gates;
+}
+
+/**
+ * The verified opening questions and purpose evidence used by an opt-in audit.
+ *
+ * @throws An error when a reviewed file cannot be read or its digest differs.
+ */
+export function openingCalibration(): { questions: RequestBody["questions"]; evidence: GateEvidence[] } {
+  const { catalogue, opening } = readReviewedCalibration(readFileSync);
+  const { questions } = JSON.parse(opening.toString("utf8")) as RequestBody;
+  const { gates } = JSON.parse(catalogue.toString("utf8")) as { gates: GateEvidence[] };
+  return { questions, evidence: gates.filter(gate => gate.id.startsWith("purpose:")) };
 }
 
 /**
@@ -78,13 +88,21 @@ export function calibrationEvidence(): GateEvidence[] {
  *     error from `read` when a file is missing.
  */
 export function validateCalibration(read: (path: string) => Buffer = readFileSync): void {
-  const bytes = read(join(import.meta.dir, "results-r11.json"));
-  if (sha256(bytes) !== CATALOGUE_DIGEST) throw new Error("Calibration integrity failed: catalogue bytes changed.");
-  // This whole-file digest closes the catalogue to precisely the three recorded gates,
-  // including their dependencies, cut-offs, evidence and provenance hashes.
-  for (const kind of ["opening", "block"] as const) {
-    if (sha256(read(join(import.meta.dir, "templates", `${kind}-A.json`))) !== TEMPLATE_DIGESTS[kind]) throw new Error("Calibration integrity failed: template bytes changed.");
-  }
+  readReviewedCalibration(read);
+}
+
+function readReviewedCalibration(read: (path: string) => Buffer): { catalogue: Buffer; opening: Buffer } {
+  const catalogue = read(join(import.meta.dir, "results-r11.json"));
+  if (sha256(catalogue) !== CATALOGUE_DIGEST) throw new Error("Calibration integrity failed: catalogue bytes changed.");
+  const opening = readTemplate("opening", read);
+  readTemplate("block", read);
+  return { catalogue, opening };
+}
+
+function readTemplate(kind: RequestKind, read: (path: string) => Buffer): Buffer {
+  const template = read(join(import.meta.dir, "templates", `${kind}-A.json`));
+  if (sha256(template) !== TEMPLATE_DIGESTS[kind]) throw new Error("Calibration integrity failed: template bytes changed.");
+  return template;
 }
 
 /**

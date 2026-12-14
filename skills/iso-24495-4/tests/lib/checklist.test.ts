@@ -29,7 +29,7 @@ const CLAUSES_PER_ITEM = [1, 3, 2, 1, 2, 3, 1, 4, 3, 3, 1, 3, 2, 2, 6, 3, 2, 2, 
 /** How many clauses are in each state today. Moving a clause from one state to another changes this. */
 const STATE_TALLY: Readonly<Record<ClauseState, number>> = {
   "fault": 26,
-  "pass-only": 1,
+  "advisory": 1,
   "not-read": 29,
   "needs-two-versions": 7,
   "not-checkable": 1,
@@ -136,11 +136,11 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
   { id: "10a", demand: "Each device carries one meaning.", state: "not-read", checks: [], needs: [], limits: [] },
   { id: "10b", demand: "No two devices carry the same meaning.", state: "not-read", checks: [], needs: [], limits: [] },
   {
-    id: "10c", demand: "No meaning rides on a device alone.", state: "pass-only",
-    checks: [{ rule: "colour_only:pass", kind: "jev" }], needs: ["markdown", "jev-route", "send"],
+    id: "10c", demand: "No meaning rides on a device alone.", state: "advisory",
+    checks: [{ rule: "colour-reference", kind: "offline" }], needs: ["markdown"],
     limits: [
-      "It judges colour only. The block request also asks about position, but the result does not use that answer, and shape and other devices are not asked about.",
-      "It can pass a block or stay unsure, and never reports a fault. A pass appears only in the counts.",
+      "It prompts for common English colour words in visible Markdown prose. It misses other shades, colour codes and words in headings, tables or code blocks. It also misses colour shown only in images and words in HTML image alternative text.",
+      "It also prompts when a colour word has another meaning or the text already identifies the item. The reader decides whether colour carries meaning on its own.",
     ],
   },
   { id: "11a", demand: "A text alternative is present only beside a picture or diagram, or beside a table whose headers miss values or whose order breaks the comparison.", state: "not-read", checks: [], needs: [], limits: [] },
@@ -186,10 +186,10 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
   { id: "14b", demand: "Each sidebar and displaced callout is given its own heading.", state: "not-read", checks: [], needs: [], limits: [] },
   {
     id: "15a", demand: "The document opens with its title.", state: "fault",
-    checks: [{ rule: "opening-title", kind: "offline" }], needs: ["markdown", "jev-route"],
+    checks: [{ rule: "opening-title", kind: "offline" }], needs: ["markdown"],
     limits: [
       "It can report a document with no Markdown level-1 heading. A document whose title does not come first is not reported, as when `Read this first.` comes above `# Guide`. An HTML title such as `<h1>Guide</h1>` is not read, so a document titled only that way can be reported.",
-      "A preview of either audit prints it. A send that stops before it sends, such as one given no agreement, does not print it.",
+      "Both audits print it before any optional Jev step.",
     ],
   },
   { id: "15b", demand: "The purpose is one line.", state: "not-read", checks: [], needs: [], limits: [] },
@@ -379,6 +379,8 @@ const CONTENTS_WORDING = "Use the target section's exact wording in this content
 const NAVIGATION_WORDING = "Use the target section's exact wording in this navigation link.";
 const NO_OVERVIEW = "Add an Overview or Summary heading before the first content section.";
 const NO_EDITION = "No version or date was recognised in the opening. Would readers need one to identify the edition or judge how current it is?";
+const COLOUR_PROMPT = "Check this colour reference. Can readers identify what it refers to without relying on colour?";
+
 const NO_TITLE = "Add a level-1 document title. Purpose assessment is skipped without one.";
 const HEADING_FIVE = "heading level 5 (limit 4)";
 const PROSE_RANKS = "enumeration ranks 1, 2, 3 in prose; consider a list";
@@ -451,7 +453,7 @@ const SPECIMENS: Readonly<Record<string, ClauseSpecimen>> = {
   "8a": { text: "- Close the valve.\n\n  Then open the vent.\n", reasons: { "bullet-paragraphs": [TWO_PARAGRAPHS] } },
   "8c": { text: "- One\n  - Two\n    - Three\n", reasons: { "bullet-depth": [BULLET_THREE] } },
   "9b": { text: "# Install guide\n\nVersion: 1.0\n\n> [!NOTE]\n> Close the valve.\n\n> [!NOTE]\n> Open the vent.\n", reasons: { "adjacent-alerts": [adjacentAlert("NOTE", 5)] } },
-  "10c": { text: `${GUIDE_OPENING}The valve opens when the pressure rises.\n`, reasons: {} },
+  "10c": { text: `${GUIDE_OPENING}Open the red valve.\n`, reasons: { "colour-reference": [COLOUR_PROMPT] } },
   "12a": { text: "Read the guide [here](https://example.org/guide).\n", reasons: { "link-text": ["link text \"here\" describes no destination (https://example.org/guide)"] } },
   "12b": { text: "![](chart.png)\n\n![image](graph.png)\n", reasons: { "image-alt": ["image has no alternative text (chart.png)"], "generic-alt": [kindOfImage("image")] } },
   "12c": { text: "![](decoration.png)\n", reasons: { "image-alt": ["image has no alternative text (decoration.png)"] } },
@@ -479,25 +481,10 @@ const SPECIMENS: Readonly<Record<string, ClauseSpecimen>> = {
  */
 const NO_PURPOSE = { both: "0.04", task_only: "0.04", scope_only: "0.04", neither: "0.88" };
 
-/** Jev's answer to the colour question in every stubbed send: colour carries no meaning alone, so the block passes. */
-const CLEAR_COLOUR = "0.01";
-
-/** The answers above, as the classifier reads them, keyed by the kind of request that asks each question. */
-const EXACT_ANSWERS: Readonly<Record<RequestKind, ExactAnswers>> = {
-  opening: { purpose: Object.fromEntries(Object.entries(NO_PURPOSE).map(([option, value]) => [option, parseDecimal(value)])) },
-  block: { colour_only: parseDecimal(CLEAR_COLOUR) },
+const EXACT_ANSWERS: ExactAnswers = {
+  purpose: Object.fromEntries(Object.entries(NO_PURPOSE).map(([option, value]) => [option, parseDecimal(value)])),
 };
 
-/** The question each Jev result answers, by the rule the report gives it. */
-const QUESTION_OF_RULE: Readonly<Record<string, string>> = { "opening-purpose": "purpose", "colour-only": "colour_only" };
-
-/** The question each coverage count answers, by the name the report gives the count. */
-const QUESTION_OF_COVERAGE: Readonly<Record<string, string>> = { purpose: "purpose", colour: "colour_only" };
-
-/** The kind of request that asks each Jev question. */
-const KIND_OF_QUESTION: Readonly<Record<string, RequestKind>> = { purpose: "opening", colour_only: "block" };
-
-/** The order in which a clause's needs are written. */
 const NEED_ORDER: readonly Need[] = ["markdown", "jev-route", "send", "front-matter", "before"];
 
 /**
@@ -537,7 +524,8 @@ const ROUTES: readonly Route[] = [
   { name: "text audit --no-front-matter", command: "text", options: ["--no-front-matter"], meets: [], reads: ["md", "txt"] },
   { name: "text audit --jev-preview", command: "text", options: ["--jev-preview"], meets: ["jev-route", "front-matter"], reads: ["md", "txt"] },
   { name: "text audit --jev --send", command: "text", options: ["--jev", "--send", "--yes"], meets: ["jev-route", "send", "front-matter"], reads: ["md", "txt"] },
-  { name: "design audit", command: "design", options: [], meets: ["jev-route", "front-matter"], reads: ["md"] },
+  { name: "design audit", command: "design", options: [], meets: ["front-matter"], reads: ["md"] },
+  { name: "design audit --jev-preview", command: "design", options: ["--jev-preview"], meets: ["jev-route", "front-matter"], reads: ["md"] },
   { name: "design audit --send", command: "design", options: ["--send", "--yes"], meets: ["jev-route", "send", "front-matter"], reads: ["md"] },
   { name: "text audit --before", command: "text", options: ["--before"], meets: ["front-matter", "before"], reads: ["md", "txt"] },
   { name: "text audit --before --no-front-matter", command: "text", options: ["--before", "--no-front-matter"], meets: ["before"], reads: ["md", "txt"] },
@@ -795,10 +783,10 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "9b", limit: 3, check: "adjacent-alerts", text: "```\n>>\n```\n\n> [!NOTE]\n> One.\n\n> [!NOTE]\n> Two.\n", found: [], control: { from: ">>", to: "x", found: [adjacentAlert("NOTE", 5)] } },
   { clause: "9b", limit: 3, check: "adjacent-alerts", text: "> [!NOTE]\n> One.\n>\n> More.\n\n> [!NOTE]\n> Two.\n", found: [ADJACENT_NOTE], control: { from: ">\n> More.", to: "> >\n> More.", found: [] } },
   { clause: "9b", limit: 4, check: "adjacent-alerts", text: "> [!NOTE]\n> The valve is brass.\n\n> [!NOTE]\n> Lunch is at noon.\n", found: [ADJACENT_NOTE], control: { from: "> [!NOTE]\n> Lunch", to: "> [!TIP]\n> Lunch", found: [] } },
-  { clause: "10c", limit: 1, check: "colour_only", answers: { kind: "block", answers: { colour_only: parseDecimal("0.01"), position_only: parseDecimal("0.99") } }, found: ["colour_only:pass"], control: { answers: { kind: "block", answers: { colour_only: parseDecimal("0.99"), position_only: parseDecimal("0.01") } }, found: ["colour_only:unsure"] } },
-  { clause: "10c", limit: 1, check: "colour_only", answers: { kind: "block", answers: { colour_only: parseDecimal("0.01"), position_only: parseDecimal("0.01") } }, found: ["colour_only:pass"], control: { answers: { kind: "block", answers: { colour_only: parseDecimal("0.99"), position_only: parseDecimal("0.01") } }, found: ["colour_only:unsure"] } },
-  { clause: "10c", limit: 1, check: "colour_only", answers: { kind: "block", answers: { colour_only: parseDecimal("0.99"), position_only: parseDecimal("0.99") } }, found: ["colour_only:unsure"], control: { answers: { kind: "block", answers: { colour_only: parseDecimal("0.01"), position_only: parseDecimal("0.99") } }, found: ["colour_only:pass"] } },
-  { clause: "10c", limit: 2, check: "colour_only", answers: { kind: "block", answers: { colour_only: parseDecimal("0.99") } }, found: ["colour_only:unsure"], control: { answers: { kind: "block", answers: { colour_only: parseDecimal("0.01") } }, found: ["colour_only:pass"] } },
+  { clause: "10c", limit: 1, check: "colour-reference", text: "Press the mauve button.", found: [], control: { from: "mauve", to: "red", found: [COLOUR_PROMPT] } },
+  { clause: "10c", limit: 1, check: "colour-reference", text: "## Red button", found: [], control: { from: "## ", to: "", found: [COLOUR_PROMPT] } },
+  { clause: "10c", limit: 1, check: "colour-reference", text: "Use #f00.", found: [], control: { from: "#f00", to: "red", found: [COLOUR_PROMPT] } },
+  { clause: "10c", limit: 2, check: "colour-reference", text: "Use the red Save button.", found: [COLOUR_PROMPT], control: { from: "red ", to: "", found: [] } },
   { clause: "12a", limit: 1, check: "link-text", text: "Read the [repair guide](install.md).\n", found: [], control: { from: "repair guide", to: "click here", found: ["link text \"click here\" describes no destination (install.md)"] } },
   { clause: "12a", limit: 1, check: "link-text", text: "Read [https://example.org](https://example.org).\n", found: ["link text \"https://example.org\" describes no destination (https://example.org)"], control: { from: "[https://example.org]", to: "[Example site]", found: [] } },
   { clause: "12a", limit: 1, check: "link-text", text: "Read [here]().\n", found: [], control: { from: "()", to: "(repair.md)", found: ["link text \"here\" describes no destination (repair.md)"] } },
@@ -972,9 +960,9 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "13b", limit: 2, check: "table-header", text: "<!-- a | -->\n---\n", found: [], control: { from: "<!-- a | -->", to: "a | ", found: [EMPTY_HEADER] } },
   { clause: "15a", limit: 1, check: "opening-title", text: "Read this first.\n\n# Guide\n\nOpen the box.\n", found: [], control: { from: "# Guide", to: "Guide", found: [NO_TITLE] } },
   { clause: "15a", limit: 1, check: "opening-title", text: "<h1>Guide</h1>\n\nOpen the box.\n", found: [NO_TITLE], control: { from: "<h1>Guide</h1>", to: "# Guide", found: [] } },
-  { clause: "15c", limit: 1, check: "purpose", answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"], control: { answers: { kind: "opening", answers: EXACT_ANSWERS.opening }, found: ["purpose:fail", "purpose:diagnosis:neither"] } },
+  { clause: "15c", limit: 1, check: "purpose", answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"], control: { answers: { kind: "opening", answers: EXACT_ANSWERS }, found: ["purpose:fail", "purpose:diagnosis:neither"] } },
   { clause: "15c", limit: 2, check: "purpose", answers: { kind: "opening", answers: BOTH_NAMED }, found: ["purpose:unsure"], control: { answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"] } },
-  { clause: "15d", limit: 1, check: "purpose", answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"], control: { answers: { kind: "opening", answers: EXACT_ANSWERS.opening }, found: ["purpose:fail", "purpose:diagnosis:neither"] } },
+  { clause: "15d", limit: 1, check: "purpose", answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"], control: { answers: { kind: "opening", answers: EXACT_ANSWERS }, found: ["purpose:fail", "purpose:diagnosis:neither"] } },
   { clause: "15d", limit: 2, check: "purpose", answers: { kind: "opening", answers: BOTH_NAMED }, found: ["purpose:unsure"], control: { answers: { kind: "opening", answers: TASK_ONLY }, found: ["purpose:fail"] } },
   { clause: "15f", limit: 1, check: "opening-version-date", text: "# Title\n\nText.\n", found: [NO_EDITION], control: { from: "Text.", to: "Version: 1.0", found: [] } },
   { clause: "15f", limit: 2, check: "opening-version-date", text: "Text with no title.\n", found: [], control: { from: "Text with no title.", to: "# Title\n\nText with no title.", found: [NO_EDITION] } },
@@ -1245,7 +1233,7 @@ const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
 const WEIGHING_TEST = "past the weighing limit, the comparison pairs nothing, reads no table, lists no value and says so";
 
 /** The test that shows 15a's second limit, which runs both audits and reads what they print. */
-const PRINT_TEST = "a preview of either audit prints the opening-title finding, and a send that stops before it sends does not";
+const PRINT_TEST = "both audits print a missing title offline and before an optional send";
 
 /**
  * The limits a test of their own shows instead of a limit specimen, by
@@ -1268,7 +1256,7 @@ const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "8a": ["b56c1012e9ad9692", "3da900143a385002", "61c893009723ca44", "aecc1e7cc08e1676", "000ae08fa612ec69"],
   "8c": ["1e7ef38789ed8e7f"],
   "9b": ["99c493162f01aa4e", "a471bdd7bd76b27b", "b4c3f5010ee1eff7", "ceaaded3dfdafc7c"],
-  "10c": ["715422e93c74c160", "9136f07360ae2af1"],
+  "10c": ["01dee5768ae9d3fe", "22d9ffc2eeefa39e"],
   "12a": ["52d00e27020486eb", "fba17df6643bd1d8"],
   "12b": ["70527e3f6be02239", "0a8d2b897cc61c2d", "978b9b349ab33d16", "dc14dabc5b0e0873", "674628e5f56dee55"],
   "12c": ["d230a142efde418d", "bf869cb66a91d31c", "0c0fabba94c93851", "444769517fdfd5cd"],
@@ -1299,7 +1287,7 @@ const SPECIMEN_DIGESTS: Readonly<Record<string, string>> = {
   "8a": "dfc8a23d0403eee8",
   "8c": "de544846e4fdb6fa",
   "9b": "5090ff4499d5b3d2",
-  "10c": "ecdf55f88967aded",
+  "10c": "c2b730cf15ca0ad8",
   "12a": "c56cf169d00f950c",
   "12b": "a9413d3cd9973b1f",
   "12c": "2dbe29dac4576a69",
@@ -1329,7 +1317,7 @@ function ignore(): void {
 /**
  * Dependencies for a send that never leaves the machine: a stand-in key,
  * terminal, send log and transport. The transport answers every opening with
- * `NO_PURPOSE` and every block with `CLEAR_COLOUR`, and counts the requests.
+ * `NO_PURPOSE` and counts the opening requests.
  */
 function stubbedDependencies(requests: string[]): AuditDependencies {
   return {
@@ -1355,7 +1343,7 @@ function stubAnswer(question: string): unknown {
     const probabilities = Object.fromEntries(Object.entries(NO_PURPOSE).map(([option, value]) => [option, Number(value)]));
     return { type: "choice", choice: "neither", confidence: Number(NO_PURPOSE.neither), probabilities };
   }
-  return { type: "noul", noul: question === "colour_only" ? Number(CLEAR_COLOUR) : 0.5 };
+  return { type: "noul", noul: 0.5 };
 }
 
 /**
@@ -1379,17 +1367,12 @@ function namedInReport(report: ReportJson): Map<string, Map<string, Check["kind"
       addName(named, file, finding.rule, "offline");
     }
   }
-  for (const finding of report.jev?.localFindings ?? []) {
+  for (const finding of report.localFindings ?? []) {
     addName(named, finding.file, finding.rule, "offline");
   }
   for (const result of report.jev?.results ?? []) {
-    addName(named, result.file, `${QUESTION_OF_RULE[result.rule]}:${result.band}`, "jev");
+    addName(named, result.file, `purpose:${result.band}`, "jev");
     if (result.diagnosisGate !== undefined) addName(named, result.file, result.diagnosisGate.id, "jev");
-  }
-  for (const coverage of report.jev?.coverage ?? []) {
-    for (const [count, counts] of Object.entries(coverage.checks)) {
-      if (counts.pass > 0) addName(named, coverage.file, `${QUESTION_OF_COVERAGE[count]}:pass`, "jev");
-    }
   }
   for (const [rule, units] of restructureFindings(report)) {
     if (units.length > 0) addName(named, report.restructure?.after ?? "", rule, "offline");
@@ -1432,7 +1415,7 @@ function reasonsInReport(report: ReportJson): Map<string, Map<string, string[]>>
   const mechanical = report.mechanical ?? report;
   const findings = [
     ...Object.entries(mechanical.files ?? {}).flatMap(([file, result]) => result.violations.map(finding => ({ file, ...finding }))),
-    ...report.jev?.localFindings ?? [],
+    ...report.localFindings ?? [],
   ];
   for (const [rule, units] of restructureFindings(report)) {
     findings.push(...units.map(detail => ({ file: report.restructure?.after ?? "", rule, detail })));
@@ -1449,10 +1432,9 @@ function reasonsInReport(report: ReportJson): Map<string, Map<string, string[]>>
 interface ReportJson {
   readonly mechanical?: ReportJson;
   readonly files?: Readonly<Record<string, { readonly violations: ReadonlyArray<{ readonly rule: string; readonly detail: string }> }>>;
+  readonly localFindings?: ReadonlyArray<{ readonly file: string; readonly rule: string; readonly detail: string }>;
   readonly jev?: {
-    readonly localFindings: ReadonlyArray<{ readonly file: string; readonly rule: string; readonly detail: string }>;
     readonly results: ReadonlyArray<{ readonly file: string; readonly rule: string; readonly band: string; readonly diagnosisGate?: { readonly id: string } }>;
-    readonly coverage: ReadonlyArray<{ readonly file: string; readonly checks: Readonly<Record<string, { readonly pass: number }>> }>;
   };
   readonly restructure?: {
     readonly after: string;
@@ -1672,7 +1654,7 @@ const SWEEPS: readonly Sweep[] = [
   { name: "text audit --jev --send --include-judged-text", command: "text", without: ["--jev", "--send", "--yes"], with: ["--jev", "--send", "--yes", "--include-judged-text"] },
   { name: "text audit --jev --send --yes", command: "text", without: ["--jev", "--send"], with: ["--jev", "--send", "--yes"], agreesWithout: true },
   { name: "design audit, acronym list of --project-dir", command: "design", without: [], with: [], acronyms: true },
-  { name: "design audit --include-judged-text", command: "design", without: [], with: ["--include-judged-text"] },
+  { name: "design audit --include-judged-text", command: "design", without: ["--jev-preview"], with: ["--jev-preview", "--include-judged-text"] },
   { name: "design audit --send, acronym list of --project-dir", command: "design", without: ["--send", "--yes"], with: ["--send", "--yes"], acronyms: true },
   { name: "design audit --send --include-judged-text", command: "design", without: ["--send", "--yes"], with: ["--send", "--yes", "--include-judged-text"] },
   { name: "design audit --send --yes", command: "design", without: ["--send"], with: ["--send", "--yes"], agreesWithout: true },
@@ -1765,7 +1747,7 @@ function limitFound(reading: LimitReading): string[] {
     return (reading.check === "restructure-dropped" ? comparison.dropped : comparison.added).map(unit => unit.key);
   }
   if (reading.answers !== undefined) {
-    const decision = classify(reading.answers.kind, reading.answers.answers);
+    const decision = classify(reading.answers.answers);
     return [`${reading.check}:${decision.band}`, ...(decision.diagnosisGate === undefined ? [] : [decision.diagnosisGate.id])];
   }
   const text = reading.text ?? "";
@@ -1954,7 +1936,7 @@ describe("the Part 5 checklist clause registry", () => {
       writeFileSync(file, SPECIMENS["20a"]?.text ?? "");
       writeFileSync(original, SPECIMENS["20a"]?.before ?? "");
       const refusing = ROUTES.filter(route => route.command === "design" || route.meets.includes("jev-route"));
-      expect(refusing).toHaveLength(4);
+      expect(refusing).toHaveLength(5);
       for (const route of refusing) {
         for (const option of ["--before", "--author-text"]) {
           const requests: string[] = [];
@@ -2119,7 +2101,7 @@ describe("the Part 5 checklist clause registry", () => {
       expect(changed).toEqual(["22a"]);
       const base = [join(directory, "22a.md"), "--project-dir", directory, "--before", join(directory, "22a-before.md")];
       expect([(await reportOf(base, directory)).named.get("22a.md")?.has("restructure-added"), (await reportOf([...base, "--author-text", added], directory)).named.get("22a.md")?.has("restructure-added")])
-        .toEqual([true, undefined]);
+        .toEqual([true, false]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -2137,27 +2119,18 @@ describe("the Part 5 checklist clause registry", () => {
     try {
       const file = join(directory, "untitled.md");
       writeFileSync(file, SPECIMENS["15a"]?.text ?? "");
-      const base = ["bun", "cli", file, "--project-dir", directory];
-      const designPreview = await printed("design", [...base], []);
-      expect(designPreview.exit).toBe(0);
-      expect(designPreview.text).toContain("| local | opening-title |");
-      const textPreview = await printed("text", [...base, "--jev-preview"], []);
-      expect(textPreview.exit).toBe(0);
-      expect(textPreview.text).toContain("| local | opening-title |");
-      const stoppedRequests: string[] = [];
-      const stopped = await printed("design", [...base, "--send"], stoppedRequests);
-      expect(stopped.exit).toBe(2);
-      expect(stoppedRequests).toEqual([]);
-      expect(stopped.text).not.toContain("opening-title");
-      const textStopped = await printed("text", [...base, "--jev", "--send"], stoppedRequests);
-      expect(textStopped.exit).toBe(2);
-      expect(stoppedRequests).toEqual([]);
-      expect(textStopped.text).not.toContain("opening-title");
-      const sentRequests: string[] = [];
-      const sent = await printed("design", [...base, "--send", "--yes"], sentRequests);
-      expect(sent.exit).toBe(0);
-      expect(sentRequests.length).toBeGreaterThan(0);
-      expect(sent.text).toContain("| local | opening-title |");
+      writeFileSync(join(directory, "titled.md"), "# Guide\n\nOpen the box.\n");
+      const base = ["bun", "cli", directory, "--project-dir", directory];
+      for (const mode of ["design", "text"] as const) {
+        const options = mode === "text" ? ["--jev", "--send"] : ["--send"];
+        for (const flags of [[], ["--jev-preview"], options, [...options, "--yes"]]) {
+          const requests: string[] = [];
+          const report = await printed(mode, [...base, ...flags], requests);
+          expect(report.exit).toBe(flags === options ? 2 : 0);
+          expect(report.text).toContain("| 1 | opening-title |");
+          expect(requests).toHaveLength(flags.includes("--yes") ? 1 : 0);
+        }
+      }
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -2218,9 +2191,7 @@ describe("the Part 5 checklist clause registry", () => {
   test("a Jev gate is one the calibration record holds, at the cut-off the classifier applies", () => {
     const evidence = new Map(calibrationEvidence().map(gate => [gate.id, gate.cutOff]));
     for (const check of CLAUSES.flatMap(clause => clause.checks).filter(found => found.kind === "jev")) {
-      const kind = KIND_OF_QUESTION[check.rule.split(":")[0] ?? ""];
-      if (kind === undefined) throw new Error(`${check.rule} asks no known question.`);
-      const decision = classify(kind, EXACT_ANSWERS[kind]);
+      const decision = classify(EXACT_ANSWERS);
       const cutOff = decision.diagnosisGate?.id === check.rule ? decision.diagnosisGate.cutOff : decision.cutOff;
       expect(evidence.get(check.rule), check.rule).toBe(cutOff);
     }
@@ -2228,7 +2199,7 @@ describe("the Part 5 checklist clause registry", () => {
 
   test("a clause names a check exactly when its state says one can report on it", () => {
     for (const clause of CLAUSES) {
-      const reported = clause.state === "fault" || clause.state === "pass-only";
+      const reported = clause.state === "fault" || clause.state === "advisory";
       expect(clause.checks.length > 0, `${clause.id} is ${clause.state}`).toBe(reported);
       expect(clause.limits.length > 0, `${clause.id} limits`).toBe(reported);
       if (!reported) expect(clause.needs, clause.id).toEqual([]);
@@ -2236,7 +2207,7 @@ describe("the Part 5 checklist clause registry", () => {
   });
 
   test("the states tally to every clause, with today's count in each", () => {
-    const tally: Record<ClauseState, number> = { "fault": 0, "pass-only": 0, "not-read": 0, "needs-two-versions": 0, "not-checkable": 0 };
+    const tally: Record<ClauseState, number> = { "fault": 0, "advisory": 0, "not-read": 0, "needs-two-versions": 0, "not-checkable": 0 };
     for (const clause of CLAUSES) {
       tally[clause.state] += 1;
     }

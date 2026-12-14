@@ -21,8 +21,7 @@ import { itemAt } from "./item-at.ts";
  * and each other fault clause with the needs it does not meet:
  *
  * - `markdown` is met when the run read at least one Markdown file.
- * - `jev-route` is met by the design audit, and by the text audit with
- *   `--jev-preview`, or with `--jev` and `--send` together.
+ * - `jev-route` is met when either audit previews or requests a Jev send.
  * - `send` is met by the design audit with `--send`, and by the text audit
  *   with `--jev` and `--send` together.
  * - `front-matter` is met unless a leading "---" block is read as text, as
@@ -47,7 +46,7 @@ import { itemAt } from "./item-at.ts";
 export function checklistReading(registry: readonly ChecklistItem[], run: RunFacts): ChecklistReading {
   const clauses = registry.flatMap(item => item.clauses);
   if (clauses.length === 0) throw new RangeError("The registry holds no clause.");
-  const tool: StateCounts = { fault: 0, passOnly: 0, needsTwoVersions: 0, notCheckable: 0, notRead: 0 };
+  const tool: StateCounts = { fault: 0, advisory: 0, needsTwoVersions: 0, notCheckable: 0, notRead: 0 };
   const used: string[] = [];
   const notUsed: Array<{ clause: string; needs: Need[] }> = [];
   for (const clause of clauses) {
@@ -93,7 +92,7 @@ export function formatChecklistReading(reading: ChecklistReading, registry: read
   return [
     `Part 5 checklist reading: checks can report a fault on ${tool.fault} of ${reading.clauses} ${reading.clauses === 1 ? "clause" : "clauses"} (${reading.reading}), each within recorded limits.`,
     runLine(reading, registry),
-    `Of the other ${others} ${others === 1 ? "clause" : "clauses"}: ${tool.passOnly} can only pass, `
+    `Of the other ${others} ${others === 1 ? "clause" : "clauses"}: ${tool.advisory} ${tool.advisory === 1 ? "prompts" : "prompt"} for review, `
       + `${tool.needsTwoVersions} ${tool.needsTwoVersions === 1 ? "needs the original version and has" : "need the original version and have"} no check yet, `
       + `${tool.notCheckable} ${tool.notCheckable === 1 ? "is a judgement" : "are judgements"}, ${tool.notRead} ${tool.notRead === 1 ? "is" : "are"} not read.`,
     "This reading shows what the audit reads. It does not measure the document.",
@@ -147,11 +146,11 @@ export interface ChecklistReading {
 }
 
 /** How many clauses are in each state, by the state's name in a JSON report. */
-export interface StateCounts { fault: number; passOnly: number; needsTwoVersions: number; notCheckable: number; notRead: number }
+export interface StateCounts { fault: number; advisory: number; needsTwoVersions: number; notCheckable: number; notRead: number }
 
 /** The key of `StateCounts` that counts a state. */
 function stateKey(state: ClauseState): keyof StateCounts {
-  if (state === "pass-only") return "passOnly";
+  if (state === "advisory") return "advisory";
   if (state === "needs-two-versions") return "needsTwoVersions";
   if (state === "not-checkable") return "notCheckable";
   if (state === "not-read") return "notRead";
@@ -161,7 +160,7 @@ function stateKey(state: ClauseState): keyof StateCounts {
 /** Whether the run meets one need, as `checklistReading` sets out. */
 function meets(need: Need, run: RunFacts): boolean {
   if (need === "markdown") return run.markdownFiles > 0;
-  if (need === "jev-route") return run.mode === "design" || run.jevPreview || (run.jev && run.send);
+  if (need === "jev-route") return run.jevPreview || (run.send && (run.mode === "design" || run.jev));
   if (need === "send") return run.send && (run.mode === "design" || run.jev);
   if (need === "front-matter") return run.frontMatter;
   if (need === "before") return run.before;

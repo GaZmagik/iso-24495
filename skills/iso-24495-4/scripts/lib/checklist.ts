@@ -11,19 +11,20 @@
 // - markdown: the document is a Markdown file, ending in .md or .markdown.
 //   The text audit reads a .txt file as plain text, and the design audit
 //   does not read one.
-// - jev-route: the run takes the shared Jev audit route. The design audit
-//   always does. The text audit does only with --jev-preview, or with --jev
-//   and --send together. Without them it runs no Jev check and plans
-//   nothing, so it reports neither a missing title nor any Jev gate.
-// - send: the run sends the document to Jev after agreement: the design
-//   audit with --send, or the text audit with --jev and --send. A preview
-//   sends nothing and receives no answer.
+// - jev-route: the run explicitly previews or requests the Jev second opinion.
+//   Either audit accepts --jev-preview. A send needs --send on the design
+//   audit and --jev with --send on the text audit.
+// - send: the run requests a send of eligible openings after agreement.
+//   A preview sends nothing and receives no answer.
 // - front-matter: a leading "---" block is read as front matter. Both
 //   audits read it so, except the plain text audit with --no-front-matter,
 //   which reads it as text. Both Jev routes refuse that option.
 // - before: the run compares the document with its original. Only the plain
 //   text audit does, given --before and one file. The design audit and both
 //   Jev routes refuse that option.
+//
+// Both user-invoked audits can also prompt on an opening with no prose. The
+// prompt establishes no fault on the task, scope or audience clauses.
 //
 // The test of this module measures each need by running those commands with
 // and without what the need names, with a stand-in for the transport.
@@ -172,11 +173,11 @@ export const CHECKLIST: readonly ChecklistItem[] = [
       { id: "10a", demand: "Each device carries one meaning.", state: "not-read", checks: [], needs: [], limits: [] },
       { id: "10b", demand: "No two devices carry the same meaning.", state: "not-read", checks: [], needs: [], limits: [] },
       {
-        id: "10c", demand: "No meaning rides on a device alone.", state: "pass-only",
-        checks: [{ rule: "colour_only:pass", kind: "jev" }], needs: ["markdown", "jev-route", "send"],
+        id: "10c", demand: "No meaning rides on a device alone.", state: "advisory",
+        checks: [{ rule: "colour-reference", kind: "offline" }], needs: ["markdown"],
         limits: [
-          "It judges colour only. The block request also asks about position, but the result does not use that answer, and shape and other devices are not asked about.",
-          "It can pass a block or stay unsure, and never reports a fault. A pass appears only in the counts.",
+          "It prompts for common English colour words in visible Markdown prose. It misses other shades, colour codes and words in headings, tables or code blocks. It also misses colour shown only in images and words in HTML image alternative text.",
+          "It also prompts when a colour word has another meaning or the text already identifies the item. The reader decides whether colour carries meaning on its own.",
         ],
       },
     ],
@@ -252,10 +253,10 @@ export const CHECKLIST: readonly ChecklistItem[] = [
     clauses: [
       {
         id: "15a", demand: "The document opens with its title.", state: "fault",
-        checks: [{ rule: "opening-title", kind: "offline" }], needs: ["markdown", "jev-route"],
+        checks: [{ rule: "opening-title", kind: "offline" }], needs: ["markdown"],
         limits: [
           "It can report a document with no Markdown level-1 heading. A document whose title does not come first is not reported, as when `Read this first.` comes above `# Guide`. An HTML title such as `<h1>Guide</h1>` is not read, so a document titled only that way can be reported.",
-          "A preview of either audit prints it. A send that stops before it sends, such as one given no agreement, does not print it.",
+          "Both audits print it before any optional Jev step.",
         ],
       },
       { id: "15b", demand: "The purpose is one line.", state: "not-read", checks: [], needs: [], limits: [] },
@@ -487,7 +488,7 @@ export interface Clause {
   /** The demand in one sentence, with any condition or exemption it carries. */
   readonly demand: string;
   readonly state: ClauseState;
-  /** Empty unless the state is fault or pass-only. */
+  /** Empty unless the state is fault or advisory. */
   readonly checks: readonly Check[];
   /** What a run must have for the checks to run. Empty when no check needs anything, or there is no check. */
   readonly needs: readonly Need[];
@@ -499,12 +500,12 @@ export interface Clause {
  * What the audit can do with a clause today.
  *
  * - `fault`: a check can report that a document fails it.
- * - `pass-only`: a check can confirm it, and never reports a fault.
+ * - `advisory`: a check prompts a reader to review it.
  * - `not-read`: no check looks at it.
  * - `needs-two-versions`: it can be read only against the original of a restructured document, and no check reads it yet.
  * - `not-checkable`: it is a judgement the document gives no means to check.
  */
-export type ClauseState = "fault" | "pass-only" | "not-read" | "needs-two-versions" | "not-checkable";
+export type ClauseState = "fault" | "advisory" | "not-read" | "needs-two-versions" | "not-checkable";
 
 /**
  * A rule or a Jev gate that can report on a clause. An offline rule is named

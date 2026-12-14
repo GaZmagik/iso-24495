@@ -1,6 +1,6 @@
 ---
 name: iso-24495-text-audit
-description: Audit selected Markdown or text for offline mechanical findings. Optionally request calibrated Jev checks. Invoke explicitly.
+description: Audit selected Markdown or text for offline mechanical findings. On request, add a calibrated second opinion on opening purpose. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -230,16 +230,27 @@ It also gives the first 60 characters of the first unit read with it, and its co
 `valuesInDoubt` is true when a value was looked for in a file in doubt, so none is listed as not found.
 Report every row to the user, and leave it to the user to decide what each one means.
 
-## Optional calibrated Jev checks
+## Local Markdown checks
+
+Both audits report these findings offline under `localFindings` in JSON.
+
+- **Missing title:** `opening-title` looks for the first level-1 Markdown heading. It can miss HTML titles or accept a title after other text.
+- **Opening prose:** `opening-prose` asks you to review a title with no prose before the next heading. A list item, quotation, link label or badge label can count as prose. Any words can satisfy the check, including a greeting that gives readers no task or scope.
+- **Colour references:** `colour-reference` asks whether readers can identify the item without relying on colour. It looks for red, orange, yellow, green, blue, purple, pink, brown, black, white and grey or gray in prose. It misses other shades, codes, and colour shown only in headings, tables or visuals. It can prompt on colours used alongside a clear name, or on words with another meaning.
+
+The opening and colour prompts leave the judgement to the user.
+
+## Optional second opinion on opening purpose
 
 The default command stays deterministic, offline, free and independent of credentials.
 Jev options require an explicit user request and apply only to Markdown.
-Both audits use the same calibrated engine, templates, exact validation and three approved gates.
-Only purpose and colour receive calibrated decisions; reader and position companion judgements are discarded.
+
+Both audits send the same opening request. It carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
+Jev provides a calibrated purpose result. The client validates the reader answer and discards it.
 Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting them.
 
-Preview locally with `--jev-preview`.
-Show the full disclosure to the user, including selected files, payloads, companion questions, model, privacy links and possible charges.
+Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
+Show the full disclosure to the user, including selected files, each proposed opening, the question names, the model, privacy links and possible charges.
 Also show any local findings, such as a missing title, which the preview prints just before it.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
@@ -256,18 +267,18 @@ The CLI refuses Jev options with `--no-front-matter` and conflicting preview/sen
 Changed payloads require renewed agreement, and retries preserve the captured bytes.
 
 Mechanical findings and Jev results appear in separate report sections and JSON properties.
-Report each document's assessed, pass, fail, unsure and skipped counts for purpose and colour.
-Unsure asserts no fault, and colour passes appear only in counts.
+Report each document's assessed, failed, unsure and skipped purpose counts.
+Unsure asserts no fault.
 
-On terminal Jev failure, retain mechanical findings, discard Jev verdicts and report incomplete execution.
+Keep all local findings when Jev fails. A failed request discards every Jev verdict.
 Report the `Failure:` line after "Execution: incomplete.", which names the first failure in fixed words.
 Those words never hold the service's reply, the key or an unexpected error's message.
 Report every skipped entry.
 
 JSON defaults to excerpts and state hashes.
-Full judged state needs `--include-judged-text --json <requested-report-path>`, disclosed in the preview as a local document-text export.
+Full judged state needs `--include-judged-text --json <requested-report-path>`, disclosed in the preview as a local export of the judged opening.
 Never save keys or raw responses.
-A local send log records transmission, not proof of agreement.
+A local send log records transmission.
 Pricing, retention and live transport behaviour remain unverified.
 
 Exit codes are 0 for completed or preview, 1 for local failure, and 2 for invalid arguments or missing agreement.

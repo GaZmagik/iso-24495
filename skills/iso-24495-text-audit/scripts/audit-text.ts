@@ -9,6 +9,7 @@ import {
 } from "../../iso-24495-4/scripts/audit-corpus.ts";
 import { CHECKLIST } from "../../iso-24495-4/scripts/lib/checklist.ts";
 import { checklistReading, formatChecklistReading } from "../../iso-24495-4/scripts/lib/checklist-reading.ts";
+import { designFindings, formatLocal, openingSection, type FileFinding } from "../../iso-24495-4/scripts/lib/design-checks.ts";
 import { pathFailure, writeTextFile } from "../../iso-24495-4/scripts/lib/failure.ts";
 import { compareVersions, comparisonReport, formatComparison, type ComparedPaths, type Comparison } from "../../iso-24495-4/scripts/lib/restructure.ts";
 import { safeCell, safePathCell, skippedEntryWarning } from "../../iso-24495-4/scripts/lib/safe-text.ts";
@@ -181,6 +182,7 @@ export function runCli(
     }
     stdout(formatFindings(findings));
     if (comparing !== null) stdout(formatComparison(comparing.comparison, comparing.paths));
+    if (findings.localFindings.length > 0) stdout(formatLocal(findings.localFindings));
     // Printed apart from the table: the pull request check reuses formatFindings, and prints no reading.
     stdout(formatChecklistReading(checklist, CHECKLIST));
     return 0;
@@ -289,6 +291,7 @@ function linkOnPath(absolute: string): "file" | "directory" | null {
  */
 export interface TextAuditResult extends Findings {
   skipped: string[];
+  localFindings: FileFinding[];
 }
 
 type ReadTextFile = (path: string, encoding: "utf8") => string;
@@ -330,7 +333,7 @@ export function auditTarget(
   const skipped: string[] = [];
   const targetStat = lstatSync(absoluteTarget);
   if (targetStat.isSymbolicLink()) {
-    return { configHash: configHash(), files: {}, totals: {}, skipped: [absoluteTarget] };
+    return { configHash: configHash(), files: {}, totals: {}, skipped: [absoluteTarget], localFindings: [] };
   }
   const paths = targetStat.isDirectory()
     ? listTextFiles(absoluteTarget, (path) => skipped.push(path))
@@ -347,6 +350,7 @@ export function auditTarget(
     files: {},
     totals: {},
     skipped,
+    localFindings: [],
   };
   for (const path of paths) {
     let text: string;
@@ -363,8 +367,15 @@ export function auditTarget(
       (findings.setAside ??= []).push({ path: displayPath(path, absoluteProject), reason: SET_ASIDE_REASON });
       continue;
     }
-    const violations = auditText(text, { ...(frontMatter === undefined ? {} : { frontMatter }), knownAcronyms, fileName: path, markdown: /\.(?:md|markdown)$/i.test(path) });
-    findings.files[displayPath(path, absoluteProject)] = { violations };
+    const markdown = /\.(?:md|markdown)$/i.test(path);
+    const file = displayPath(path, absoluteProject);
+    const violations = auditText(text, { ...(frontMatter === undefined ? {} : { frontMatter }), knownAcronyms, fileName: path, markdown });
+    findings.files[file] = { violations };
+    if (markdown) {
+      for (const finding of designFindings(text, reading, openingSection(text, reading))) {
+        findings.localFindings.push({ file, ...finding });
+      }
+    }
     for (const violation of violations) {
       findings.totals[violation.rule] = (findings.totals[violation.rule] ?? 0) + 1;
     }
@@ -388,7 +399,7 @@ export function auditTarget(
  * @returns The lines joined by line breaks. With no findings the table has
  *     its header and no rows, and the counts still appear.
  */
-export function formatFindings(findings: TextAuditResult): string {
+export function formatFindings(findings: Omit<TextAuditResult, "localFindings">): string {
   const lines = [
     "| File | Line | Rule | Finding |",
     "|------|------|------|---------|",

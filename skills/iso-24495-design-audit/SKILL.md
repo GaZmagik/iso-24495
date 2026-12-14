@@ -1,6 +1,6 @@
 ---
 name: iso-24495-design-audit
-description: Run calibrated Jev checks on selected Markdown openings and colour references, with a local title check and every offline check of the text audit. Not a full Part 5 audit. Requires agreement before sending. Invoke explicitly.
+description: Audit selected Markdown offline for text and design findings. On request, preview a calibrated second opinion on opening purpose. Requires agreement before sending. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -9,23 +9,26 @@ metadata:
 
 # ISO 24495 Design Audit
 
-Audit only the selected Markdown file or directory.
-It checks purpose and colour through the shared calibrated Jev engine, checks for a title locally, and runs every offline check of the text audit.
-It is not a full Part 5 audit.
-The user decides whether each finding matters to their readers.
-
-## Preview and agreement
-
-Run the preview before requesting agreement:
+Audit the selected Markdown file or directory offline.
 
 ```text
 bun <skill-directory>/scripts/design-audit-cli.ts <file-or-directory> --project-dir <project-directory>
 ```
 
-Show the user the full disclosure printed by that command.
-Also show any local findings, such as a missing title, which the preview prints just before it.
-It names TypeSafe, `jev-1.13.0`, selected files, eligible openings and blocks, request totals, companion questions and the five largest payload totals.
-Document text leaves the machine when sent, and charges may apply.
+Run every check of the offline [text audit](../iso-24495-text-audit/SKILL.md), including its [local Markdown checks](../iso-24495-text-audit/SKILL.md#local-markdown-checks).
+Report findings and prompts with their file and line.
+The user decides whether each matters to their readers.
+
+## Preview and agreement
+
+Use Jev only when the user asks for a second opinion on opening purpose.
+Add `--jev-preview` to the offline command.
+
+Show the full disclosure, including each proposed opening, the names of the purpose and reader questions, TypeSafe, the model and the payload totals.
+The preview escapes line breaks and other invisible characters in the opening text.
+Each eligible opening has one request containing the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
+The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document.
+The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
@@ -50,55 +53,44 @@ The log records transmission and does not prove agreement.
 
 ## Checks and calibration
 
-Only purpose and colour receive calibrated decisions.
-Missing level-1 titles produce local `opening-title` findings and skip purpose assessment.
-A preview prints local findings between the mechanical findings and the disclosure, and a send prints them with the Jev findings.
-Colour assessment continues for every non-empty prose block, without keyword filtering.
-Code and recognised front matter remain excluded, and raw HTML structure is unsupported.
+An opening without a Markdown level-1 title has no purpose request.
+A titled opening with no prose still qualifies for the calibrated check.
+The opening extraction leaves out recognised front matter and code blocks.
+A document whose closed leading `---` block fails the calibration's front matter check stays in the local audit.
+The preview names it and queues no request for it.
 
-A leading `---` block counts as front matter only when it is closed and every line has a plain YAML shape.
-A document whose closed leading block fails that test is not sent at all, and the preview names it.
-
-Every selected document also gets the whole offline [text audit](../iso-24495-text-audit/SKILL.md), including its seven Markdown layout rules.
-Its findings print before the disclosure, fill the JSON `mechanical` property, and are never sent.
-A refused document still gets them.
-
-The opening request sends purpose Choice and reader together.
-The block request sends colour and position together.
-Reader and position judgements are validated, then discarded.
-There are no heading or one-idea requests.
+The request includes the purpose question and its reader companion.
+The client validates the reader answer and discards it.
+The audit makes no decision on whether the opening names its primary audience.
 
 | Gate | Exact decision | Clusters | Wrong | Lower bound |
 |------|----------------|----------|-------|-------------|
-| Colour pass | `1 - P(colour_only) >= 0.83` | 300 | 0 | 0.9900639180555423 |
 | Purpose fail | `1 - P(both) >= 0.87` | 187 | 2 | 0.9667172820800516 |
 | Neither diagnosis | Purpose fails; neither wins the non-both comparison; `P(neither) >= 0.83` | 60 | 0 | 0.9512970866899024 |
 
 Tie order is `task_only`, `scope_only`, `neither`.
 Neither refines one purpose failure rather than adding another finding.
-Other purpose answers are unsure, never pass.
-Other colour answers are unsure, never fail.
-Unsure asserts no fault, and colour passes appear only in counts.
+Other purpose answers are unsure.
+Unsure asserts no fault.
 
 These are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters.
-They are neither per-block reliability nor a document-level success probability.
-Correlated blocks do not extend that historical guarantee.
+They give no probability of success for an individual opening or document.
 The source is calibration tag `results-r11`, commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`, with arm A and model `jev-1.13.0`.
-The guarded catalogue permits only these three gates.
 
 ## Reports and requirements
 
-Preview requires Bun but no credentials.
-Sending requires `TYPESAFE_API_KEY`; control characters are rejected before surrounding spaces are trimmed.
+The offline audit and the preview require Bun.
+Only sending an opening requires a TypeSafe key in `TYPESAFE_API_KEY`.
 Get a key from [TypeSafe documentation](https://docs.typesafe.ai).
+
 Read only `.md` and `.markdown` files, and report every skipped link or unreadable entry.
 
-Show the Part 5 checklist reading printed after the mechanical findings.
+Show the Part 5 checklist reading with the local findings.
 It marks what the audit can read, not how good the document is, and no Jev answer changes it.
 
 Report file, line, item identifier, excerpt, exact score and cut-off.
-Report per-document and per-check assessed, pass, fail, unsure and skipped counts.
-Human and JSON reports include every gate's cluster count, wrong count and recorded lower bound.
+Report assessed, failed, unsure and skipped purpose counts for each document.
+Jev reports include the cluster count, disagreements and lower bound for each purpose gate.
 The neither diagnosis separately records its score, 0.83 cut-off and purpose-fail prerequisite.
 
 Purpose failures request an explicit reader's task and document scope.
@@ -106,9 +98,10 @@ The neither diagnosis says both are missing.
 
 JSON exports contain excerpts and state hashes by default.
 Save full judged state only with `--include-judged-text --json <requested-report-path>`.
-The preview discloses that this saves document text locally.
+The preview discloses that this saves the judged opening text locally.
 Never save credentials or raw service responses.
-An incomplete execution discards all Jev verdicts, and the mechanical findings stand.
+
+A failed request discards every Jev verdict. Local findings stay available even when the catalogue or model is unavailable.
 
 | Code | Meaning |
 |------|---------|
@@ -126,7 +119,7 @@ Once a request fails, no new request starts, but up to three requests already st
 The audit then discards every Jev verdict.
 Retries may return different model answers; identical answers are not guaranteed.
 
-The line after "Execution: incomplete." gives the first failure in fixed words, and the JSON report holds the same words in `failure`.
+The line after "Execution: incomplete." gives the first failure in fixed words, and the JSON report holds the same words in `jev.failure`.
 Separate words cover a rejected key or permission, any other HTTP refusal, a rate-limited or unavailable service, no answer, no valid answer, another model, a malformed reply and cancellation.
 The words never include the service's reply or the key. An unexpected error prints a generic line instead of its own message.
 
@@ -136,6 +129,6 @@ The words never include the service's reply or the key. An unexpected error prin
 - **Preserve the text:** Rewrite only when separately requested.
 - **Request report locations:** Create a report only when the user requests one and names its path.
 - **Keep decisions qualified:** Findings are proxies, not ISO judgements or document approval.
-- **State the scope:** The audit covers purpose, colour, a title and the text audit's offline rules. Never present it as a full Part 5 audit.
+- **State the scope:** This is a partial audit based on Part 5. The optional Jev result covers opening purpose.
 - **Expect set-aside documents:** A document that meets one of the text audit's three conditions is named with the reason and counted as skipped. It gets no local, offline or Jev finding and no request. Other differences from CommonMark remain, as issue #95 records.
 - **Interpret with Part 5:** Use `iso-24495-5`, whose standard is an unpublished draft, when discussing document design.
