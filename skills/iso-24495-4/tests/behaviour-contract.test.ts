@@ -967,10 +967,9 @@ ${sentence}`)
       "---",
       "The supplier shall be audited.",
     ];
-    // Issue 93: a fence-shaped line in front matter silences the document.
-    // This pair closes inside it, so CommonMark shows the sentence, and the
-    // broad check loses a true finding here rather than risk a false one.
-    expect(rulesFor(scalar.join(BREAK))).toEqual([]);
+    // Issue 92: this pair of fences closes inside the front matter, so the
+    // block still stands as front matter and the sentence after it is read.
+    expect(rulesFor(scalar.join(BREAK))).toContain("legalese");
   });
 
   // Round 11. The three scanners each kept their own fence and front matter

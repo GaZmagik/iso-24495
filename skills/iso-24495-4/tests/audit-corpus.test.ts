@@ -1468,8 +1468,10 @@ describe("htmlImageTags", () => {
   });
 });
 
-describe("a document whose fences parse.ts and CommonMark may pair differently", () => {
-  // Every rule's trigger, below each shape of issue 93. commonmark.js renders the triggers as code.
+describe("a document whose fences a hidden comment or front matter once paired differently", () => {
+  // Every rule's trigger, below each shape of issue 92. commonmark.js renders the triggers as code,
+  // and the parser now pairs the fences the same way, so nothing in the triggers is reported. The
+  // first three shapes name a version in their opening, which is real text, so that rule stays quiet too.
   const triggers = [
     "This sentence " + "word ".repeat(40) + "ends here.",
     "The party shall comply hereinafter with the aforementioned terms.",
@@ -1483,9 +1485,9 @@ describe("a document whose fences parse.ts and CommonMark may pair differently",
     "## See also",
   ].join("\n\n");
   const shapes = [
-    "# T\n\n<!-- c -->~~~\n\n~~~\n\n",
-    "# T\n\n<?x?>```\n\n```\n\n",
-    "# T\n\n<!X\n>~~~\n\n~~~\n\n",
+    "# T\n\nVersion 1.0\n\n<!-- c -->~~~\n\n~~~\n\n",
+    "# T\n\nVersion 1.0\n\n<?x?>```\n\n```\n\n",
+    "# T\n\nVersion 1.0\n\n<!X\n>~~~\n\n~~~\n\n",
     "---\nnote: |\n  ~~~\n---\n\n# T\n\n",
   ];
 

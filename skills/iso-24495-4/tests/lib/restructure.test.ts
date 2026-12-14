@@ -1151,11 +1151,11 @@ describe("matching takes time in proportion to the units", () => {
   }, 2 * CHILD_LIMIT_MS);
 });
 
-describe("a version whose fences parse.ts and CommonMark may pair differently", () => {
+describe("a version whose code blocks parse.ts and CommonMark may read differently", () => {
   const before = "# T\n\nIntro words here.\n\n## Steps\n\nStep one is here.\n\nStep two is here.\n";
   const swapped = "# T\n\nIntro words here.\n\n## Steps\n\nStep two is here.\n\nStep one is here.\n";
-  // commonmark.js renders everything below the second fence as code.
-  const doubtful = "# T\n\n<!-- c -->~~~\n\n~~~\n\nIntro words here.\n\n## Steps\n\nStep two is here.\n\nStep one is here.\n";
+  // CommonMark ends the raw HTML block at the script end tag, and parse.ts at the pre end tag.
+  const doubtful = "# T\n\nIntro words here.\n\n## Steps\n\nStep two is here.\n\nStep one is here.\n\n<pre>\n</script>\n";
 
   test("is compared as no units at all, so nothing is reported moved, dropped or added", () => {
     expect(compareVersions(before, swapped, null).moved).toHaveLength(1);
@@ -1163,9 +1163,14 @@ describe("a version whose fences parse.ts and CommonMark may pair differently", 
       const comparison = compareVersions(one, two, author);
       expect([comparison.before, comparison.after, comparison.author, comparison.moved, comparison.dropped, comparison.added]).toEqual([[], [], [], [], [], []]);
     }
+    // A fence left open in front matter is no longer set aside: the block
+    // is not front matter, so the swapped steps stand in its code block in
+    // either reading, and nothing is reported moved between them.
     const frontMatter = "---\nnote: |\n  ~~~\n---\n\n" + swapped;
-    expect(compareVersions(before, frontMatter, null).after).toEqual([]);
-    expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after.length).toBeGreaterThan(0);
+    const compared = compareVersions(before, frontMatter, null);
+    expect(compared.setAside).toBeUndefined();
+    expect(compared.moved).toEqual([]);
+    expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after).toEqual(compared.after);
   });
 
   test("names each version it set aside, and prints not compared in place of the counts", () => {

@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { blocksInDoubt } from "../../scripts/lib/block-doubt.ts";
 
-// The two documents of issue 93. commonmark.js renders their See also lines as code.
+// The two documents of issue 92. commonmark.js renders their numbered
+// headings as code, and the parser now pairs their fences the same way, so
+// neither is set aside any longer.
 const COMMENT_THEN_FENCE = "# T\n\n<!-- c -->~~~\n\n~~~\n\n## 1. A\n## 2. B\n\n## See also\n";
 const FENCE_IN_FRONT_MATTER = "---\nnote: |\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n\n## See also\n";
 
 describe("a document whose blocks parse.ts and CommonMark may read differently", () => {
-  test("is one where a fence follows the end of a comment, instruction or declaration", () => {
-    const doubtful = [
+  test("is not one where a fence follows the end of a comment, instruction or declaration, as issue 92 reports", () => {
+    const read = [
       COMMENT_THEN_FENCE,
       "<!-- c -->```\n",
       "<!-- c --> \t~~~~\n",
@@ -25,22 +27,20 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
       "> <!-- c -->~~~\n",
       "- <!-- c -->~~~\n",
     ];
-    for (const text of doubtful) {
-      expect(blocksInDoubt(text)).toBe(true);
+    for (const text of read) {
+      expect(blocksInDoubt(text)).toBe(false);
     }
   });
 
-  test("is one whose front matter holds a line shaped like a fence, when front matter is read", () => {
-    const doubtful = [
+  test("is not one whose front matter holds a line shaped like a fence, as issue 92 reports", () => {
+    const read = [
       FENCE_IN_FRONT_MATTER,
       "---\nnote: |\n  ```\n---\n",
       "---\nnote: |\n\t~~~\n...\n",
       "---\nnote: |\n  ~~~\n  x\n  ~~~\n---\n",
     ];
-    for (const text of doubtful) {
-      expect(blocksInDoubt(text)).toBe(true);
-      expect(blocksInDoubt(text, { frontMatter: true })).toBe(true);
-      expect(blocksInDoubt(text, { frontMatter: false })).toBe(false);
+    for (const text of read) {
+      expect(blocksInDoubt(text)).toBe(false);
     }
   });
 
@@ -53,9 +53,6 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
       "# T\n\n<pre>\n</style>\n\n~~~\n</pre>\n\n## See also\n",
       "<script>\n</textarea>\n",
       "<pre>\n</pre >\n",
-      "# T\n\n<!-- c -->~~~\n\n~~~\n\n## See also\n",
-      "# T\n\n<?x>~~~\n\n~~~\n",
-      "# T\n\n<!X\n>~~~\n",
     ];
     const tags = ["pre", "script", "style", "textarea"];
     const contexts = ["# T `<TAG>`", "`<TAG>`", "<!-- <TAG> -->", "~~~\n<TAG>\n~~~", "> <TAG>", "    <TAG>", "[T](x \"<TAG>\")", "Text <TAG>", "</TAG>", "<TAG>", "~~~", "<!--"];

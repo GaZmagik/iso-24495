@@ -280,7 +280,7 @@ function verdict(path: string, text: string, dependencies: Dependencies): { exit
     };
   }
   // Read as the audit reads it here, with no front matter.
-  if (blocksInDoubt(text, { frontMatter: false })) {
+  if (blocksInDoubt(text)) {
     return {
       exit: 0,
       parts: [`The description was ${SET_ASIDE_REASON}. The description was not checked, and this does not block the pull request.`],

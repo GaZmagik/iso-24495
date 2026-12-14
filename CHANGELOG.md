@@ -33,7 +33,7 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 
 ### Known limits
 
-- **Some documents are set aside.** Three conditions on a document's plain text go with this engine reading code blocks differently from CommonMark. They are a fence after a comment, instruction or declaration, a fence-shaped line in front matter, and a raw element whose end tags the two readers place on different lines. Every audit names such a document and the reason, gives it no finding, and plans it no Jev request. The conditions are broad and do not cover every difference, as issue #95 records, and none of 822 third-party Markdown files or this repository's own documents meets one.
+- **Some documents are set aside.** One condition on a document's plain text goes with this engine reading code blocks differently from CommonMark: a raw element whose end tags the two readers place on different lines. Every audit names such a document and the reason, gives it no finding, and plans it no Jev request. The condition is broad and does not cover every difference, as issue #95 records, and none of 822 third-party Markdown files or this repository's own documents meets it.
 - **Historical cluster evidence.** Bounds describe agreement for protocol cluster representatives, assuming independent clusters. They are neither per-block reliability nor a document-level success probability.
 - **Recognition remains unmeasured.** Raw HTML structure and custom anchors are unsupported. Badge alternative text can be stale, and external versioning can cause advisory false positives.
 - **Service details remain unverified.** Pricing, retention and live transport behaviour were not checked. Findings remain proxies rather than ISO judgements.
@@ -81,6 +81,7 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 - **The README names every rule that reads a table or a heading.** It said that only `table-header` and `provisional-label` read tables, and left the link and image rules out of those that read headings. It now names `acronym-undefined`, which reads a definition in either, the Jev route's `opening-title` finding and the two-version comparison. Seven of the eight layout rules read headings: `bullet-depth` does not.
 - **A long text no longer stops the full audit.** Each rule's findings were spread into one call, which threw a RangeError once a text gave about 700,000 of them on Windows. Three readings it relies on did the same. They now add findings one at a time, and the output of 864 files is unchanged.
 - **The comparison counts a heading once.** It split a heading into sentences and counted each, so `# One. Two.` added one heading and printed `New headings 2`. Each sentence is still matched alone, so a sentence moved into a heading is kept. The JSON report gives one entry for each heading.
+- **A hidden comment and front matter no longer change how fences pair.** The parser took a comment off its line and read the rest as a new line. So `<!-- c -->~~~` paired with the next fence, where CommonMark pairs that fence with the code after it. A fence inside front matter was set aside with it. The rest of such a line now starts no block, and front matter that would leave a fence open is read as text.
 
 ## [0.7.0] - 2026-09-20
 

@@ -1377,11 +1377,11 @@ test("a design send of a document with no title sends, logs and prints exactly w
   }
 });
 
-// Issue 93: commonmark.js shows this title, which parse.ts reads as fenced code.
-test("a document whose fences parse.ts and CommonMark may pair differently gets no local finding and no plan, while another keeps its own", () => {
+// CommonMark ends this raw HTML block at the style end tag, and parse.ts at the pre end tag.
+test("a document whose code blocks parse.ts and CommonMark may read differently gets no local finding and no plan, while another keeps its own", () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-doubt-"));
   try {
-    const doubtful = "<!-- c -->~~~\n# T\n~~~\n\nWords.\n";
+    const doubtful = "<pre>\n</style>\n\nWords.\n";
     const untitled = "Words.\n";
     writeFileSync(join(directory, "doubtful.md"), doubtful);
     writeFileSync(join(directory, "untitled.md"), untitled);
@@ -1398,7 +1398,7 @@ test("a document whose fences parse.ts and CommonMark may pair differently gets 
 test("every route sets a doubtful document aside by name, counts it as skipped, and plans it no request", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-set-aside-"));
   try {
-    writeFileSync(join(directory, "doubt.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n");
+    writeFileSync(join(directory, "doubt.md"), "# T\n\n<pre>\n</script>\n\nSome words here for a reader.\n");
     writeFileSync(join(directory, "plain.md"), "# T\n\nVersion 1.0\n\nWords.\n");
     const reason = "set aside, because its code blocks may be read differently from CommonMark";
     const selected = selectDocuments(directory, directory);
@@ -1428,7 +1428,7 @@ test("every route sets a doubtful document aside by name, counts it as skipped, 
 test("a send whose every document is set aside makes no transport call and says why", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-set-aside-send-"));
   try {
-    writeFileSync(join(directory, "doubt.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n");
+    writeFileSync(join(directory, "doubt.md"), "# T\n\n<pre>\n</script>\n\nSome words here for a reader.\n");
     let sent = 0;
     let scheduled = 0;
     const out: string[] = [];
@@ -1461,7 +1461,7 @@ test("a send with a set-aside document and an unreadable one does not claim ever
   try {
     const aside = join(directory, "aside.md");
     const locked = join(directory, "locked.md");
-    const setAsideText = "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n";
+    const setAsideText = "# T\n\n<pre>\n</script>\n\nSome words here for a reader.\n";
     writeFileSync(aside, setAsideText);
     writeFileSync(locked, "# T\n\nVersion 1.0\n\nWords.\n");
     for (const mode of ["design", "text"] as const) {
@@ -1534,7 +1534,7 @@ test("a send with a set-aside document and an unreadable one does not claim ever
 test("a comparison whose original is set aside names it and the reason, and compares nothing", async () => {
   const directory = mkdtempSync(join(tmpdir(), "text-set-aside-before-"));
   try {
-    writeFileSync(join(directory, "old.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nIntro words here.\n");
+    writeFileSync(join(directory, "old.md"), "# T\n\n<pre>\n</script>\n\nIntro words here.\n");
     writeFileSync(join(directory, "new.md"), "# T\n\nVersion 1.0\n\nIntro words here.\n");
     const out: string[] = [];
     const exit = await runTextCli(["bun", "cli", join(directory, "new.md"), "--before", join(directory, "old.md"), "--project-dir", directory, "--json", join(directory, "report.json")], text => out.push(text), () => {});

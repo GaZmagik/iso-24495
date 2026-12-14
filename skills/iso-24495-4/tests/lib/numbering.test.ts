@@ -660,6 +660,47 @@ describe("round 2: overlapping number words, mismatched raw HTML ends and long d
   });
 });
 
+describe("issue 92: a hidden comment and front matter must not change how fences pair", () => {
+  test("a fence straight after hidden markup on one line is not a fence, so the next fence opens the code block", () => {
+    const prefixes = ["<!-- c -->", "<!-->", "<!--->", "<!-- c --!>", "<?x?>", "<?x>", "<!A>", "<!DOCTYPE x>"];
+    for (const prefix of prefixes) {
+      for (const fence of ["~~~", "```", "~~~~"]) {
+        expect(lines(`# T\n\n${prefix}${fence}\n\n${fence}\n\n## 1. A\n## 2. B\n`), prefix + fence).toEqual([]);
+      }
+    }
+    // The controls: without the hidden markup the two fences pair and the
+    // headings are real, and without the hidden fence the one fence opens.
+    expect(lines("# T\n\n~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([7]);
+    expect(lines("# T\n\n<!-- c -->\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([]);
+  });
+
+  test("a fence straight after the closing line of hidden markup is not a fence either", () => {
+    expect(lines("# T\n\n<!--\nc\n-->~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    expect(lines("# T\n\n<?x\n?>~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([]);
+  });
+
+  test("a contents heading inside the code block the hidden fence mispairs hides no citation", () => {
+    const text = "# T\n\n<!-- c -->~~~\n\n~~~\n\n## Contents\n\nSee section two\n\n<!-- c -->~~~\n\n~~~\n\n## 1. A\n## 2. B\n";
+    expect(lines(text)).toEqual([]);
+    // Without the citation the same two rendered headings give the question.
+    expect(lines(text.replace("See section two\n\n", ""))).toEqual([13]);
+  });
+
+  test("a fence left open inside front matter is still open after it", () => {
+    expect(lines("---\nnote: |\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    expect(lines("---\nnote: |\n  ```\n...\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    expect(lines("---\r\nnote: |\r\n  ~~~\r\n---\r\n\r\n# T\r\n\r\n## 1. A\r\n## 2. B\r\n")).toEqual([]);
+    // The controls: an ordinary value, a pair that closes inside the front
+    // matter, a fence four columns in, and a body fence that closes the one
+    // the front matter left open all leave the headings real.
+    expect(lines("---\nnote: |\n  text\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
+    expect(lines("---\nnote: |\n  ~~~\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
+    expect(lines("---\nnote: |\n    ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
+    expect(lines("---\nnote: |\n  ```a`b\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
+    expect(lines("---\nnote: |\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([10]);
+  });
+});
+
 /** The part of Bun's renderer the oracle uses. Bun before 1.3.8 has none. */
 interface MarkdownRenderer {
   render(text: string, callbacks: Record<string, (children: string) => string>): string;

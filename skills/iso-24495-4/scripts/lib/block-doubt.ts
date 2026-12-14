@@ -1,21 +1,7 @@
-import { frontMatterRange, toLines, type Reading } from "./parse.ts";
+import { toLines } from "./parse.ts";
 import { safePath } from "./safe-text.ts";
 import { itemAt } from "./item-at.ts";
 
-/**
- * The end of a comment, then a fence run. `parse.ts` also ends a comment at
- * `--!>`, and `?>` is the end CommonMark gives a processing instruction.
- */
-const FENCE_AFTER_CLOSE = /(?:-->|--!>|\?>)[ \t]*(?:`{3,}|~{3,})/;
-/**
- * Any `>`, then a fence run. `parse.ts` ends a declaration and a processing
- * instruction at the first `>`, so this is read once either has opened.
- */
-const FENCE_AFTER_ANGLE = />[ \t]*(?:`{3,}|~{3,})/;
-/** The start of a declaration, such as `<!DOCTYPE` in either letter case, or of a processing instruction. */
-const ANGLE_CLOSED_OPEN = /<![A-Za-z]|<\?/;
-/** A line shaped like a fence, however far it stands in. */
-const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
 /**
  * A start or end tag of a raw element, whose content CommonMark keeps as
  * written. Group 1 is the slash of an end tag, group 2 the name, and group 3
@@ -32,55 +18,33 @@ export function setAsideWarning(path: string): string {
 }
 
 /**
- * Whether this document holds one of three conditions on its plain text,
- * each a known way for `parse.ts` and CommonMark to read code blocks
- * differently. It reads the text alone: no condition depends on what
- * earlier text would make code or an open element, so a line added before
- * a document can name it but never clear it. The one exception is front
- * matter: a line before it stops it being front matter, for both readers.
- * It does not find every
- * difference between the two readers (issue 95 lists others).
+ * Whether this document holds the one remaining condition on its plain
+ * text known to make `parse.ts` and CommonMark read code blocks
+ * differently: some raw element start tag, such as `<pre>`, wherever it
+ * stands, where the first line after it holding any raw element's exact
+ * end tag is not the first line holding its own end tag, spaced or not.
+ * Either may be missing. CommonMark ends the HTML block at the first, and
+ * `parse.ts` at the second.
  *
- * - A fence run follows `-->`, `--!>` or `?>` on a line, or follows `>`
- *   on a line at or after the first `<!` and letter, or `<?`, anywhere in
- *   the text. So a comment, instruction or declaration such as
- *   `<!-- c -->~~~` is caught: `parse.ts` sets the markup aside and reads
- *   a fence, while CommonMark keeps the line in the HTML block.
- * - Front matter is read and holds a line shaped like a fence, however far
- *   it stands in. CommonMark has no front matter, so it may read that line
- *   as a fence.
- * - Some raw element start tag, such as `<pre>`, wherever it stands: the
- *   first line after it holding any raw element's exact end tag is not the
- *   first line holding its own end tag, spaced or not. Either may be
- *   missing. CommonMark ends the HTML block at the first, and `parse.ts`
- *   at the second.
+ * Two earlier conditions are gone, because `parse.ts` now reads those
+ * blocks as CommonMark does: the rest of a comment, processing
+ * instruction, declaration or CDATA line starts no fence or other block,
+ * and front matter that would leave a fence open is not read as front
+ * matter. It does not find every difference between the two readers
+ * (issue 95 lists others).
  *
- * Each condition is broader than the disagreement it stands for, so it can
- * cost findings, as with a start tag in inline code. The text is read a
- * fixed number of times, so the time grows with its length.
+ * The condition is broader than the disagreement it stands for, so it can
+ * cost findings, as with a start tag in inline code. It reads the text
+ * alone: it does not depend on what earlier text would make code or an
+ * open element, so a line added before a document can name it but never
+ * clear it. The text is read a fixed number of times, so the time grows
+ * with its length.
  *
  * @param text The whole document.
- * @param reading `frontMatter` set to false means a leading "---" block is
- *     text, as the rules then read it, so its lines are not front matter.
- * @returns True when any condition holds.
+ * @returns True when the condition holds.
  */
-export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
-  const lines = toLines(text);
-  if (reading.frontMatter !== false) {
-    const range = frontMatterRange(lines);
-    if (range !== null && lines.slice(range.start + 1, range.end).some(line => FENCE_SHAPED.test(line))) return true;
-  }
-  if (rawEndsDiffer(lines)) return true;
-  let angleClosed = false;
-  for (const line of lines) {
-    if (FENCE_AFTER_CLOSE.test(line)) return true;
-    const opened = angleClosed ? 0 : line.search(ANGLE_CLOSED_OPEN);
-    if (opened !== -1) {
-      angleClosed = true;
-      if (FENCE_AFTER_ANGLE.test(line.slice(opened))) return true;
-    }
-  }
-  return false;
+export function blocksInDoubt(text: string): boolean {
+  return rawEndsDiffer(toLines(text));
 }
 
 /** One raw element tag, with the index of its line. */

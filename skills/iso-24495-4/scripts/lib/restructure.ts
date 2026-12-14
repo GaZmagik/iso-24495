@@ -122,7 +122,7 @@ const EXCERPT_LENGTH = 60;
  */
 export function compareVersions(before: string, after: string, authorText: string | null, reading: Reading = {}): Comparison {
   const roles: Array<[SetAsideVersion, string | null]> = [["before", before], ["after", after], ["author", authorText]];
-  const setAside = roles.filter(role => role[1] !== null && blocksInDoubt(role[1], reading)).map(role => role[0]);
+  const setAside = roles.filter(role => role[1] !== null && blocksInDoubt(role[1])).map(role => role[0]);
   if (setAside.length > 0) return { ...compareUnits([], [], []), setAside };
   return compareUnits(documentUnits(before, reading), documentUnits(after, reading), authorText === null ? [] : documentUnits(authorText, reading), after);
 }

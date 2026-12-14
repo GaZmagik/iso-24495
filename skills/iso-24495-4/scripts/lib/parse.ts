@@ -260,8 +260,9 @@ function sourceFrom(source: string, expanded: string, content: string): string {
  * @param lines The document as `toLines` returns it.
  * @returns The indexes of the opening and closing delimiter lines, counted
  *     from 0, so `start` is always 0. Null when the first line is not "---",
- *     when nothing closes the block, or when a line inside it does not look
- *     like YAML.
+ *     when nothing closes the block, when a line inside it does not look
+ *     like YAML, or when a fence inside it is still open at the closing
+ *     delimiter, as `frontMatterLeavesFenceOpen` reads it.
  */
 export function frontMatterRange(lines: string[]): { start: number; end: number } | null {
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) return null;
@@ -279,7 +280,53 @@ export function frontMatterRange(lines: string[]): { start: number; end: number 
     || /^- /.test(line.trim())
     // A key may be quoted, and it may be written in any language.
     || /^(?:['"][^'"]*['"]|[^:\s]+)[ \t]*:( |$)/.test(line));
-  return yaml ? { start: 0, end: closing } : null;
+  // CommonMark has no front matter, so a fence a block scalar holds, such
+  // as an example under "note: |", opens a code block there. Setting the
+  // block aside as metadata lost that fence, and the headings after it
+  // were then read as headings though a renderer shows them as code. So a
+  // block that leaves a fence open is not front matter here either, and
+  // its lines are read as the document they are.
+  return yaml && !frontMatterLeavesFenceOpen(lines, closing) ? { start: 0, end: closing } : null;
+}
+
+/** A raw HTML element's end tag as CommonMark ends its block: any of the four, written exactly. */
+const RAW_HTML_END = /<\/(?:pre|script|style|textarea)>/i;
+
+/**
+ * Whether the lines of a front matter block leave a fenced code block
+ * open, read as CommonMark reads them: a fence pairs by its character and
+ * length, a backtick fence's wording holds no backtick, and a fence line
+ * inside an HTML block pairs nothing.
+ */
+function frontMatterLeavesFenceOpen(lines: string[], closing: number): boolean {
+  let fence: { char: string; length: number } | null = null;
+  let html: string | "raw" | null = null;
+  for (const source of lines.slice(1, closing)) {
+    const line = expandTabs(source);
+    if (html !== null) {
+      if (html === "raw" ? RAW_HTML_END.test(line) : line.includes(html)) html = null;
+      continue;
+    }
+    if (fence !== null) {
+      const [, , run, after] = FENCE_OPEN.exec(line) ?? [];
+      if (run !== undefined && after !== undefined && run[0] === fence.char && run.length >= fence.length && isBlank(after)) fence = null;
+      continue;
+    }
+    const end = commonMarkHtmlEnd(line);
+    if (end !== null) {
+      if (!line.includes(end)) html = end;
+      continue;
+    }
+    if (/^ {0,3}<(?:pre|script|style|textarea)(?=[\s>]|$)/i.test(line)) {
+      if (!RAW_HTML_END.test(line)) html = "raw";
+      continue;
+    }
+    const [, , opener, info] = FENCE_OPEN.exec(line) ?? [];
+    if (opener !== undefined && info !== undefined && !(opener.charAt(0) === "`" && info.includes("`"))) {
+      fence = { char: opener.charAt(0), length: opener.length };
+    }
+  }
+  return fence !== null;
 }
 
 /**
@@ -539,6 +586,10 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   let indented: { block: CodeBlock; last: number; depth: number } | null = null;
   let tableUntil = -1;
   let invisible: { until: string; depth: number } | null = null;
+  // The HTML block a comment, processing instruction, declaration or CDATA
+  // section opened, held to the end CommonMark gives it, which a browser
+  // may reach sooner. While it runs, no block starts on its lines.
+  let htmlBlock: { until: string; depth: number } | null = null;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
   // the reading is structural. A quotation holds each line until its own
@@ -564,6 +615,18 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     const { rest, matched } = matchOpen(line, stack);
     const allMatched = matched === stack.length;
     let text = rest;
+    // A line of an HTML block, the one that ends it among them. Such a line
+    // starts no block below, so the text after a comment on one line can
+    // never pair the fences around it.
+    let htmlLine = false;
+    if (htmlBlock !== null) {
+      if (matched < htmlBlock.depth) {
+        htmlBlock = null;
+      } else {
+        htmlLine = true;
+        if (rest.includes(htmlBlock.until)) htmlBlock = null;
+      }
+    }
 
     if (rawCode !== null) {
       if (matched < rawCode.depth) rawCode = null;
@@ -637,7 +700,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     const lazy = !allMatched && paragraph !== null && !startsAnyBlock(rest);
     let openedQuote = false;
     const previousItem = stack[matched];
-    if (!lazy) {
+    if (!lazy && !htmlLine) {
       if (!allMatched) {
         paragraph = null;
         stack.length = matched;
@@ -695,6 +758,13 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     if (BLOCK_INVISIBLE_OPEN.test(text)) {
+      // The whole line is an HTML block, however much of it a browser shows
+      // after an earlier end, so its rest starts no block below. Taking the
+      // markup out first and reading the rest as a new line made a fence
+      // of "<!-- c -->~~~" and paired it with the fence after it.
+      const end = commonMarkHtmlEnd(text);
+      htmlLine = true;
+      if (end !== null && !text.includes(end)) htmlBlock = { until: end, depth: stack.length };
       const outside = withoutInvisible(text, null);
       text = outside.text;
       // The block belongs to its current containers. If they end before its
@@ -708,8 +778,19 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       paragraph = null;
       if (text.trim() === "") continue;
     }
+    if (!htmlLine) {
+      // A CDATA section opens the same kind of HTML block and is not taken
+      // out above, so its lines stay readable text. They still start no
+      // block until the section ends.
+      const end = commonMarkHtmlEnd(text);
+      if (end !== null) {
+        htmlLine = true;
+        paragraph = null;
+        if (!text.includes(end)) htmlBlock = { until: end, depth: stack.length };
+      }
+    }
     // Structural rules exclude raw HTML code specimens. The calibrated reading stays unchanged.
-    const rawOpen = structural ? /^ {0,3}<(pre|script|style|textarea)(?=[\s>])/i.exec(text) : null;
+    const rawOpen = structural && !htmlLine ? /^ {0,3}<(pre|script|style|textarea)(?=[\s>])/i.exec(text) : null;
     if (rawOpen !== null) {
       const closing = new RegExp(`</${rawOpen[1]}\\s*>`, "i");
       if (!closing.test(text)) rawCode = { closing, depth: stack.length };
@@ -721,7 +802,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // A tab is structural indentation, not link-definition whitespace. The
     // expanded line cannot preserve that distinction, so the safe reading is
     // visible prose rather than silently accepting a lookalike.
-    if (paragraph === null && !source.includes("\t") && isLinkDefinition(text)) {
+    if (!htmlLine && paragraph === null && !source.includes("\t") && isLinkDefinition(text)) {
       const [labelAndColon, label] = /^ {0,3}\[((?:\\.|[^\]])+)\]:/.exec(text) ?? [];
       if (labelAndColon !== undefined && label !== undefined) {
         const name = normaliseReference(label);
@@ -744,7 +825,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     const [, fenceIndent, opener, info] = FENCE_OPEN.exec(text) ?? [];
-    if (fenceIndent !== undefined && opener !== undefined && info !== undefined
+    if (!htmlLine && fenceIndent !== undefined && opener !== undefined && info !== undefined
       && !(opener.charAt(0) === "`" && info.includes("`"))) {
       paragraph = null;
       const block = structural ? { line: i + 1, lines: [] } : null;
@@ -758,7 +839,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     const [, hashes, wording] = ATX_HEADING.exec(text) ?? [];
-    if (hashes !== undefined) {
+    if (!htmlLine && hashes !== undefined) {
       paragraph = null;
       if (structural) noteSteps(steps, i, stack);
       if (stack.length === 0) rootHeadingLines.add(i + 1);
@@ -773,7 +854,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     const [, underline] = SETEXT_UNDERLINE.exec(text) ?? [];
-    if (underline !== undefined && !lazy && paragraph !== null && paragraphDepth === stack.length) {
+    if (!htmlLine && underline !== undefined && !lazy && paragraph !== null && paragraphDepth === stack.length) {
       if (stack.length === 0) rootHeadingLines.add(paragraph.line);
       // The paragraph above becomes the heading's text, all of its lines.
       found.push({
@@ -791,7 +872,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       continue;
     }
 
-    if (THEMATIC_BREAK.test(text)) {
+    if (!htmlLine && THEMATIC_BREAK.test(text)) {
       paragraph = null;
       continue;
     }
@@ -799,7 +880,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // Indented code cannot interrupt a paragraph, so four columns past the
     // container is code only where a paragraph is not already open. It is hidden
     // as fenced code is, so the rules that read line by line skip it too.
-    if (paragraph === null && indentOf(text) >= 4) {
+    if (!htmlLine && paragraph === null && indentOf(text) >= 4) {
       hidden.add(i);
       readable[i] = "";
       markup[i] = "";
@@ -811,7 +892,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     const divider = nextContent(lines, i, stack);
-    if (divider !== null
+    if (!htmlLine && divider !== null
       && text.includes("|")
       && isDividerRow(divider.trim())
       && cellCount(text.trim()) === cellCount(divider.trim())) {
@@ -1061,6 +1142,23 @@ function withoutInvisible(
   if (closing === null) return { text: before, until: close };
   return { text: before + " " + text.slice(closing.at + closing.length), until: null };
 }
+/**
+ * The wording that ends the HTML block this line opens, as CommonMark ends
+ * it, or null when the line opens none. A comment ends at "-->", a
+ * processing instruction at "?>", a declaration at ">" and a CDATA section
+ * at "]]>", each on a line that holds it, the opening line among them.
+ *
+ * A browser ends some of these sooner, at a processing instruction's first
+ * ">" or a comment's "--!>", and `withoutInvisible` keeps the text that
+ * follows such an end readable. The block itself runs to the end named
+ * here, so no fence, heading or other block starts in it.
+ */
+function commonMarkHtmlEnd(line: string): string | null {
+  const opening = /^ {0,3}(<!--|<\?|<!\[CDATA\[|<![A-Z])/.exec(line);
+  if (opening === null) return null;
+  return opening[1] === "<!--" ? "-->" : opening[1] === "<?" ? "?>" : opening[1] === "<![CDATA[" ? "]]>" : ">";
+}
+
 const HTML_TAG_AT_START = /^(?:<\/[A-Za-z][A-Za-z0-9-]*[ \t\n]*>|<[A-Za-z][A-Za-z0-9-]*(?:[ \t\n]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\n]*=[ \t\n]*(?:[^ \t\n"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t\n]*\/?>)/;
 
 function abruptCommentClose(afterOpening: string): number {

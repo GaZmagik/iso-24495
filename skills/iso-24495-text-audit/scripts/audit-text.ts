@@ -376,7 +376,7 @@ export function auditTarget(
     }
     // Read by name: a spread would miss a property that is inherited or not enumerable.
     const frontMatter = reading.frontMatter;
-    if (blocksInDoubt(text, frontMatter === undefined ? {} : { frontMatter })) {
+    if (blocksInDoubt(text)) {
       skipped.push(path);
       (findings.setAside ??= []).push({ path: displayPath(path, absoluteProject), reason: SET_ASIDE_REASON });
       continue;
