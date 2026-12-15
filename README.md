@@ -17,7 +17,7 @@ This repository also packages them as a Claude Code plugin with an **ISO 24495 o
 | `iso-24495-5` | **Document design (provisional).** Extends the core skill for structuring complex documents: an opening block, visual hierarchy, navigation aids, layered detail, comparisons, consistent signalling, and a signpost for the reader who wanted a different document. Ships a decision record, a runbook and a design document template. Based on the unpublished ISO/WD 24495-5 working draft. |
 | `iso-24495-code` | **Plain language in code.** Applies the principles to what a person reads in source: the order units appear in, their names, what comments say, and what an error tells the reader who hits it. Measured to change how Claude structures a file, at no cost to correctness. |
 | `iso-24495-text-audit` | **User-invoked text audit.** Checks a selected `.md`, `.markdown`, or `.txt` file or directory. Reports mechanical findings with locations, without deciding validity or compliance. |
-| `iso-24495-design-audit` | **User-invoked design audit: purpose and colour.** Previews calibrated Jev purpose and colour checks for selected Markdown, with a local title check, and runs every offline check of the text audit. It is not a full Part 5 audit. Sending requires agreement and a TypeSafe API key. |
+| `iso-24495-design-audit` | **User-invoked design audit.** Checks selected Markdown offline. On request, Jev gives a calibrated second opinion on opening purpose. A send needs agreement and a TypeSafe API key. |
 
 The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. The text audit never activates automatically.
 
@@ -79,7 +79,7 @@ Invoke `iso-24495-text-audit` directly and supply one file or directory. The ski
 /iso-24495-plain-language:iso-24495-text-audit docs/policy.md
 ```
 
-Invoke `iso-24495-design-audit` the same way. It needs a TypeSafe API key, and it asks before it sends the document to the TypeSafe service:
+Invoke `iso-24495-design-audit` the same way. The offline audit and preview need no key. A TypeSafe API key is needed only to send an eligible opening after agreement.
 
 ```text
 /iso-24495-plain-language:iso-24495-design-audit docs/guide.md
@@ -124,7 +124,9 @@ A rule can only be as right as the text it reads. So the engine parses Markdown 
 - paragraphs, wherever they sit;
 - list items, which are often the longest sentences in a document;
 - quotations, including GitHub alerts such as `> [!WARNING]`;
-- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading, and reports only uses in prose. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, `empty-signpost` an empty referral heading, and `uncited-numbering` numbered ones. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` a heading or underline that leaves an item unread, and the Jev route's `opening-title` finding the title. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading, and reports only uses in prose. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, `empty-signpost` an empty referral heading, and `uncited-numbering` numbered ones. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+
+The user-invoked audits also read headings to check for a title and opening prose.
 
 **Not measured, because they are not sentences:**
 
@@ -248,35 +250,36 @@ Given `--before`, the audit also compares one restructured file with its origina
 
 It reads wording, not meaning, and the design audit does not take `--before`. It refuses a file reached through a symbolic link or a directory junction anywhere on its path when it checks that path. A link put there while it runs is not caught.
 
-## User-invoked design audit: purpose and colour
+## User-invoked design audit
 
-The design audit makes two calibrated Jev decisions on selected Markdown: purpose in the opening and colour in prose blocks.
-It also checks for a title locally and runs every offline check of the text audit, so it prints the same mechanical findings.
-It is not a full Part 5 audit.
+Both audits run locally by default.
+For Markdown, they check for a level-1 title, ask whether a title without opening prose needs an opening sentence, and prompt the reader to check common colour words in prose.
+The [recognition limits](skills/iso-24495-text-audit/SKILL.md#local-markdown-checks) explain what those rules miss.
+The prompts leave purpose and colour reliance to the reader's judgement.
 
-The text audit optionally adds the same Jev checks with `--jev-preview` or `--jev --send`.
-Its default remains offline and free, and `.txt` files remain mechanical-only.
+The design audit covers part of Part 5, an unpublished draft.
+The text audit also accepts `.txt` files for its mechanical checks.
 
-Only purpose and colour receive calibrated decisions.
-Purpose can fail or remain unsure; colour can pass or remain unsure.
-The neither diagnosis refines one purpose failure.
-Reader and position travel as companion questions, but their judgements are discarded.
-Missing titles produce local findings and skip purpose assessment, while colour checks continue.
+Opt in to a Jev second opinion on opening purpose.
+Use `--jev-preview` in either audit to preview a send.
+The design audit uses `--send` to request a send and the text audit uses `--jev --send`.
 
-A document whose closed leading `---` block is not recognised as front matter is never sent, and the preview names it.
+The preview shows the exact opening text for each request, with invisible characters escaped.
+Each request carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
+Only the purpose answer produces a decision.
+The client validates the reader answer and discards it.
 
-Requests reproduce calibration tag `results-r11`, commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`, using arm A and model `jev-1.13.0`.
-The three-gate catalogue pins purpose failure at 0.87, colour pass at 0.83, and neither diagnosis at 0.83.
-All scores use exact decimal tokens and distributions are never renormalised.
-Read the [calibration gates and evidence](skills/iso-24495-design-audit/SKILL.md#checks-and-calibration) for the decision arithmetic and counts.
+If a closed leading `---` block fails the calibration's front matter check, the preview names the file and queues no request for it.
+Both audits still report local findings for that file.
+
+Opening requests reproduce calibration tag `results-r11`, commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`, using arm A and model `jev-1.13.0`.
+Purpose failure uses a cut-off of 0.87 and the neither diagnosis uses 0.83.
+The audit compares exact decimal scores and preserves the original probabilities.
+See the [purpose gates and evidence](skills/iso-24495-design-audit/SKILL.md#checks-and-calibration).
 
 Bounds are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters.
-They are neither per-block reliability nor a document-level success probability.
-Correlated document blocks do not extend that guarantee.
-Unsure asserts no fault, and colour passes appear only in counts.
-
-Preview names TypeSafe, the model, selected files, requests, companion questions and the five largest payload totals.
-Document text leaves the machine when sent, and charges may apply.
+They give no probability of success for an individual document.
+An unsure result asserts no fault.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
@@ -289,9 +292,10 @@ Piped or redirected input or output requires a user-supplied `--yes` as well.
 Agents show the full disclosure and wait for the user's own live agreement; they must never add `--yes`.
 Changed payloads require renewed agreement, and retries preserve the captured bytes.
 
-Mechanical findings and Jev results occupy separate report sections and JSON properties.
+The reports list mechanical findings, local Markdown findings and any Jev results in separate sections and JSON properties.
 JSON defaults to excerpts and state hashes.
-Full judged state requires `--include-judged-text --json <requested-report-path>` and is disclosed as a local text export.
+Full judged opening text requires `--include-judged-text --json <requested-report-path>`. The preview discloses the local export.
+
 Credentials and raw responses are never saved.
 A local send log records transmission rather than proof of agreement.
 
@@ -301,7 +305,7 @@ It retries connection failures, timeouts, 429, 5xx and answers that fail a value
 
 A reply that is not JSON, or that names another model, ends its request with no further attempt.
 Once a request fails, no new request starts, but up to three requests already started still finish.
-The audit then discards every Jev verdict and the report states incomplete execution.
+A failed request discards every Jev verdict and the report states incomplete execution. Local findings stay available through catalogue or service failure.
 
 The line after "Execution: incomplete." gives the first failure in fixed words, and the JSON report holds the same words in `failure`.
 Separate words cover a rejected key or permission, any other HTTP refusal, a rate-limited or unavailable service, no answer, no valid answer, another model, a malformed reply and cancellation.

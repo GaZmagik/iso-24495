@@ -3,7 +3,8 @@
 // so the record and the check cannot drift apart.
 
 import { planDocument } from "../../scripts/lib/jev/engine.ts";
-import { sha256 } from "../../scripts/lib/jev/catalogue.ts";
+import { readerProseBlocks } from "../../scripts/lib/parse.ts";
+import { buildRequest, sha256 } from "../../scripts/lib/jev/catalogue.ts";
 import { PLAN_SPECIMENS } from "../fixtures/plan-specimens.ts";
 import { REFERENCE_SHAPES } from "../fixtures/reference-blocks.ts";
 
@@ -34,11 +35,28 @@ export function planPinDocuments(): Array<{ name: string; text: string }> {
   ];
 }
 
-/** The record of what `planDocument` makes of each covered document, by name, in the order `planPinDocuments` gives. */
+/**
+ * Rebuild the historical plan for the pin. The retired block requests are
+ * reconstructed here for comparison and have no route to the sender.
+ */
+export function historicalPlan(text: string) {
+  const plan = planDocument(text);
+  const candidates = plan.candidates.map(({ id, line, kind, state }) => ({
+    id, line, kind: kind as "opening" | "block", body: buildRequest(kind, state),
+  }));
+  for (const block of readerProseBlocks(text)) {
+    const paragraph = block.lines.join(" ").replace(/\s+/g, " ").trim();
+    if (paragraph === "") continue;
+    candidates.push({ id: `${block.line}:block`, line: block.line, kind: "block", body: buildRequest("block", { paragraph }) });
+  }
+  return { candidates, findings: plan.findings.filter(finding => finding.rule === "opening-title") };
+}
+
+/** The record of what `historicalPlan` makes of each covered document, by name, in the order `planPinDocuments` gives. */
 export function planPinEntries(): Record<string, PlanRecord> {
   const entries: Record<string, PlanRecord> = {};
   for (const document of planPinDocuments()) {
-    const plan = planDocument(document.text);
+    const plan = historicalPlan(document.text);
     entries[document.name] = {
       digest: sha256(JSON.stringify(plan)),
       candidates: plan.candidates.map(candidate => ({ id: candidate.id, kind: candidate.kind, state: candidate.body.state })),

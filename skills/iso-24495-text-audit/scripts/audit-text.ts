@@ -9,6 +9,7 @@ import {
 } from "../../iso-24495-4/scripts/audit-corpus.ts";
 import { CHECKLIST } from "../../iso-24495-4/scripts/lib/checklist.ts";
 import { checklistReading, formatChecklistReading } from "../../iso-24495-4/scripts/lib/checklist-reading.ts";
+import { designFindings, formatLocal, openingSection, type FileFinding } from "../../iso-24495-4/scripts/lib/design-checks.ts";
 import { pathFailure, writeTextFile } from "../../iso-24495-4/scripts/lib/failure.ts";
 import { finishDeclared, formatDeclared, readDocumentFacts, recordDeclared, startDeclared, factsFor, type DeclaredRun, type DocumentFacts } from "../../iso-24495-4/scripts/lib/document-facts.ts";
 import { compareVersions, comparisonReport, formatComparison, type ComparedPaths, type Comparison } from "../../iso-24495-4/scripts/lib/restructure.ts";
@@ -61,9 +62,10 @@ export class UnsupportedSelection extends Error {
  *
  * Otherwise nothing leaves the machine and the result is a number. After
  * the table of findings and any comparison it prints the declared facts,
- * when the facts file exists, as `formatDeclared` sets out, then the Part 5
- * checklist reading. The `--json` report holds the facts under `declared`
- * and the reading under a last key, `checklist`.
+ * when the facts file exists, as `formatDeclared` sets out, then any local
+ * Markdown findings, then the Part 5 checklist reading. The `--json`
+ * report holds the facts under `declared` and the reading under a last
+ * key, `checklist`.
  * Exit 0 means the audit ran, whatever it found. Exit 1 means a path could not be
  * read, is a symbolic link the comparison does not follow, or names a file
  * with an unsupported ending, or the findings file could not be written.
@@ -72,8 +74,8 @@ export class UnsupportedSelection extends Error {
  *
  * @param argv The whole command line, so the path is at index 2.
  * @param stdout Receives the table of findings, then any comparison, then
- *     the declared facts when the facts file exists, then the checklist
- *     reading.
+ *     the declared facts when the facts file exists, then any local
+ *     Markdown findings, then the checklist reading.
  * @param stderr Receives a warning for each skipped entry, and the reason for
  *     exit 1 or 2.
  * @param dependencies Passed to `runAuditCli`, and unused otherwise.
@@ -191,6 +193,7 @@ export function runCli(
     if (comparing !== null) stdout(formatComparison(comparing.comparison, comparing.paths));
     const declaredText = formatDeclared(declared, declaredRun);
     if (declaredText !== null) stdout(declaredText);
+    if (findings.localFindings.length > 0) stdout(formatLocal(findings.localFindings));
     // Printed apart from the table: the pull request check reuses formatFindings, and prints no reading.
     stdout(formatChecklistReading(checklist, CHECKLIST));
     return 0;
@@ -299,6 +302,7 @@ function linkOnPath(absolute: string): "file" | "directory" | null {
  */
 export interface TextAuditResult extends Findings {
   skipped: string[];
+  localFindings: FileFinding[];
 }
 
 type ReadTextFile = (path: string, encoding: "utf8") => string;
@@ -348,7 +352,7 @@ export function auditTarget(
   const skipped: string[] = [];
   const targetStat = lstatSync(absoluteTarget);
   if (targetStat.isSymbolicLink()) {
-    return { configHash: configHash(), files: {}, totals: {}, skipped: [absoluteTarget] };
+    return { configHash: configHash(), files: {}, totals: {}, skipped: [absoluteTarget], localFindings: [] };
   }
   const paths = targetStat.isDirectory()
     ? listTextFiles(absoluteTarget, (path) => skipped.push(path))
@@ -365,6 +369,7 @@ export function auditTarget(
     files: {},
     totals: {},
     skipped,
+    localFindings: [],
   };
   for (const path of paths) {
     let text: string;
@@ -387,6 +392,11 @@ export function auditTarget(
     const violations = auditText(text, { ...(frontMatter === undefined ? {} : { frontMatter }), ...(headingNumbers === undefined ? {} : { headingNumbers }), knownAcronyms, fileName: path, markdown });
     recordDeclared(declared, file, text, { ...(frontMatter === undefined ? {} : { frontMatter }), fileName: path, markdown });
     findings.files[file] = { violations };
+    if (markdown) {
+      for (const finding of designFindings(text, reading, openingSection(text, reading))) {
+        findings.localFindings.push({ file, ...finding });
+      }
+    }
     for (const violation of violations) {
       findings.totals[violation.rule] = (findings.totals[violation.rule] ?? 0) + 1;
     }
@@ -410,7 +420,7 @@ export function auditTarget(
  * @returns The lines joined by line breaks. With no findings the table has
  *     its header and no rows, and the counts still appear.
  */
-export function formatFindings(findings: TextAuditResult): string {
+export function formatFindings(findings: Omit<TextAuditResult, "localFindings">): string {
   const lines = [
     "| File | Line | Rule | Finding |",
     "|------|------|------|---------|",
