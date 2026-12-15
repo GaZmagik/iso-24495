@@ -25,11 +25,15 @@ The `prose-enumeration` rule flags three or more distinct ranks in a prose block
 
 The audit reads Markdown as written and does not interpret raw HTML. It sets HTML tags aside and reads the text between them, even where GitHub would hide or change that text.
 
-The audit sets aside a document that meets one condition on its plain text, a known way for it to read code blocks differently from CommonMark. It is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+The audit sets aside a document that meets any of three conditions on its plain text, each a known way for it to read blocks differently from CommonMark:
+
+- a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing);
+- front matter, unless `--no-front-matter` is given, that a renderer without it would read as leaving a fence, an HTML block or a paragraph open at its closing line;
+- a tag at the start of a line whose name is followed by a space such as a no-break space. It counts where reading that space as a plain one changes the headings or code.
 
 A set-aside document gets no finding. Each set-aside file is named on standard error with the reason, and listed under `setAside` in the `--json` report. It counts as a skipped entry, not a file read, and the exit code does not change. The Jev routes plan it no request. With `--before`, a comparison with any such version compares nothing, names each such version and its reason, and lists them under `notCompared`.
 
-The condition is broad, so some documents that only resemble it are set aside too, such as one with a raw element start tag in inline code. It is not every way the two readers differ, and issue #95 records others.
+The conditions are broad, so some documents that only resemble one are set aside too, such as one with a raw element start tag in inline code. It is not every way the two readers differ, and issue #95 records others.
 
 ## Markdown layout recognition
 

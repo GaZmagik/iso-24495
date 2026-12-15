@@ -7,6 +7,7 @@ import type { Reading } from "../scripts/lib/parse.ts";
 import {
   digitFlags,
   documentsDigest,
+  flagsDigit,
   fenceGridDocuments,
   PLANTED_HEADINGS,
   shownHeadings,
@@ -186,4 +187,10 @@ describe("the second review's named witnesses", () => {
     const guarded = WITNESSES.find(witness => witness.name === "B2 guarded link variant")?.text ?? "";
     expect(compareVersions("# Guide\n", guarded, null).newHeadings).toEqual([]);
   });
+});
+
+test("a digit the builder writes reads back as the same four flags", () => {
+  const digits = "0123456789abcdef".split("");
+  expect(digits.map(digit => flagsDigit(digitFlags(digit)))).toEqual(digits);
+  expect(flagsDigit([true, false, false, true])).toBe("9");
 });

@@ -138,11 +138,15 @@ The user-invoked audits also read headings to check for a title and opening pros
 
 The parser is checked against the CommonMark reference implementation. 302 documents are recorded in `skills/iso-24495-4/tests/fixtures/reference-blocks.ts`, and every one that this engine reads differently carries the reason why. The reference is not a dependency: it was installed outside the repository, asked once, and its answers kept.
 
-One condition on a document's plain text is known to go with this engine reading code blocks differently from CommonMark. It is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+Three conditions on a document's plain text are known to go with this engine reading its blocks differently from CommonMark:
 
-Every audit sets aside a document that meets this condition. It names the file and the reason, and gives it no finding and no Jev request. The text, corpus and design audits count it as a skipped entry, not a file read. The pull request audit says it did not check such a description, and still exits 0.
+- a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing);
+- front matter, when the audit reads it, that a renderer without front matter would read as Markdown. If that leaves a fence, an HTML block or a paragraph open at its closing line, the body reads differently in the two renderers;
+- a tag at the start of a line whose name is followed by a space such as a no-break space. The CommonMark reference reads an HTML block there, and Bun's renderer does not. It counts only where the two readings give different headings or code.
 
-Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The condition is broad, so some documents that only resemble it are set aside too, such as one with a raw element start tag in inline code. It is not every way the two readers differ, and issue #95 records others.
+Every audit sets aside a document that meets any of these conditions. It names the file and the reason, and gives it no finding and no Jev request. The text, corpus and design audits count it as a skipped entry, not a file read. The pull request audit says it did not check such a description, and still exits 0.
+
+Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The conditions are broad, so some documents that only resemble one are set aside too, such as one with a raw element start tag in inline code. It is not every way the two readers differ, and issue #95 records others.
 
 ## User-invoked text audit
 
