@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { auditText } from "../../scripts/audit-corpus.ts";
+import { auditText, isAuditedDocument } from "../../scripts/audit-corpus.ts";
 import type { Violation } from "../../scripts/lib/types.ts";
 import { HEADING_ACRONYM_RULE, headingAcronymViolations, MEASURED_RIGHT_IN_100 } from "../../scripts/lib/heading-acronym.ts";
 
-const LIST_PATH = join(import.meta.dir, "..", "..", "scripts", "lib", "known-acronyms.txt");
+const LIST_PATH = join(import.meta.dir, "..", "..", "scripts", "lib", "known-acronyms.list");
 
 /** A title and a sentence, so a heading below it is never the document's first line. */
 const OPENING = "# Guide\n\nThis guide sets up the service.\n\n";
@@ -268,6 +268,10 @@ describe("the shipped list of known acronyms", () => {
     expect(lines.every(line => /^[A-Z]{2,4}$/.test(line))).toBe(true);
     expect([...lines].sort()).toEqual(lines);
     expect(new Set(lines).size).toBe(1342);
+  });
+
+  test("is not a document any audit reads", () => {
+    expect(isAuditedDocument(LIST_PATH)).toBe(false);
   });
 
   test("keeps TODO as measured", () => {

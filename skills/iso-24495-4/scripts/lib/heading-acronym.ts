@@ -37,7 +37,7 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * the heading is one word, holds the key in brackets or holds two or more
  * acronyms, when the key has 5 or more letters, or when one of the gates
  * below refuses it. It is also refused when the key is not on the shipped
- * list in `known-acronyms.txt`. A document `blocksInDoubt` names gives no
+ * list in `known-acronyms.list`. A document `blocksInDoubt` names gives no
  * finding, nor does one where a key the prose findings name goes missing
  * from the copy.
  *
@@ -72,10 +72,11 @@ export function headingAcronymViolations(
  * as often as in capitals. A key off this list is refused as a likely name.
  * It is frozen measurement data: its corpus of 6198 third-party documents is
  * not shipped, so it cannot be rebuilt here, and changing it voids the
- * measured figure.
+ * measured figure. Its name does not end in .txt, which every audit reads
+ * as a document.
  */
 const KNOWN_KEYS: ReadonlySet<string> = new Set(
-  readFileSync(join(import.meta.dir, "known-acronyms.txt"), "utf8").split(/\r?\n/).filter(key => key.length > 0),
+  readFileSync(join(import.meta.dir, "known-acronyms.list"), "utf8").split(/\r?\n/).filter(key => key.length > 0),
 );
 
 /** One heading as `headings` gives it. */

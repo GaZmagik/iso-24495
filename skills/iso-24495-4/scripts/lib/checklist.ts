@@ -58,7 +58,19 @@ export const CHECKLIST: readonly ChecklistItem[] = [
     clauses: [
       { id: "2a", demand: "Each heading states its section's message, or is a name its genre expects.", state: "not-read", checks: [], needs: [], limits: [] },
       { id: "2b", demand: "No heading uses wordplay.", state: "not-read", checks: [], needs: [], limits: [] },
-      { id: "2c", demand: "No heading uses a term the document has not yet explained.", state: "not-read", checks: [], needs: [], limits: [] },
+      {
+        id: "2c", demand: "No heading uses a term the document has not yet explained.", state: "fault",
+        checks: [{ rule: "heading-acronym-undefined", kind: "offline" }], needs: ["markdown"],
+        limits: [
+          "It reads acronyms only, not other terms a reader may not know, so `## Configure the sharding rules` is not reported. It reads a word of 2 to 4 capitals in a Markdown heading of level 2 to 6 outside any list or quotation. So a level-1 heading is not read, nor `> ## Configure CORS headers`, nor `- ## Configure CORS headers`. An acronym of 5 or more capitals, such as `CORSX`, or one written with dots, such as `C.O.R.S.`, is not reported.",
+          "It flags some names written in capitals as acronyms, such as `TODO`, `PHP` and `AMD`, as in `## Recent changes and TODO` or `## Install the PHP Mailer`. Its finding says that some flagged words are names, and that a name can be left as it is.",
+          "It reports only an acronym on its shipped list of 1342. The list holds acronyms that the READMEs and contributing guides of public repositories define, or that many of them write in capitals. So it misses others, such as `PVC` in `## Cut the PVC pipes` and `NFT` in `## Mint an NFT today`.",
+          "It reports only an acronym that the `acronym-undefined` rule does not report anywhere in the document, so one acronym is never reported twice. Where both apply, only the prose finding is given, even when it is below the heading, as with `The CORS rules apply` below `## Configure CORS headers`.",
+          "It counts an acronym as explained when the text above the heading, or the heading itself, spells it out from its initials. Examples are `Cross Origin Resource Sharing (CORS)`, `CORS: Cross Origin Resource Sharing` and an earlier heading `## Cross Origin Resource Sharing`. Such text counts in code too, and the words are not checked, so `Cats Often Run Sideways (CORS)` counts.",
+          "It passes over some headings that use an acronym. A heading of one word is passed over, such as `## CORS`, and so is an acronym in brackets, as in `## Origin rules (CORS)`. So are two or more acronyms, as in `## CORS and WAF setup`, and an acronym before a colon, as in `## CORS: allowed origins` or `## Fixing the error CORS: blocked`. So are an item of a list split by slashes, as in `## Origins / CORS`, and a name before the acronym, as in `## Acme CORS`. So is an acronym used only in an image or link destination, as in the badge `[![CORS](b.svg)](https://example.org)`.",
+          "It was measured once on 63 warnings sampled from public READMEs and contributing guides. Of the 44 it kept, 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent. Every right warning concerned an acronym its readers would know. A project's own list in `.iso-24495-4/acronyms.json` stops an acronym being reported. No such list was set when it was measured, so how one changes the figure is unmeasured.",
+        ],
+      },
     ],
   },
   {
