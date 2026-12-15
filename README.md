@@ -209,6 +209,9 @@ It reports only an acronym on a shipped list of 1342 that public READMEs and con
 It reports none that `acronym-undefined` already reports, so one acronym is never reported twice.
 Some words it flags are names, such as `TODO`, `PHP` and `AMD`, and its finding says so; leave a name as it is.
 
+It places a heading by the heading's first line alone. A quotation or list marker on that line stops it.
+A heading that continues a list item on a later line has no marker there, so it can be reported, as the measured rule did.
+
 It was measured once on 63 warnings sampled from public READMEs and contributing guides. It kept 44, and 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent.
 Every right warning concerned an acronym its readers would know, so it misses acronyms off its list, such as `PVC` and `NFT`.
 Clause 2c's limits name what else it misses. The list is frozen measurement data, and changing it voids the figure.

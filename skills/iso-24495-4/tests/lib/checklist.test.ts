@@ -74,7 +74,7 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
     id: "2c", demand: "No heading uses a term the document has not yet explained.", state: "fault",
     checks: [{ rule: "heading-acronym-undefined", kind: "offline" }], needs: ["markdown"],
     limits: [
-      "It reads acronyms only, not other terms a reader may not know, so `## Configure the sharding rules` is not reported. It reads a word of 2 to 4 capitals in a Markdown heading of level 2 to 6 outside any list or quotation. So a level-1 heading is not read, nor `> ## Configure CORS headers`, nor `- ## Configure CORS headers`. An acronym of 5 or more capitals, such as `CORSX`, or one written with dots, such as `C.O.R.S.`, is not reported.",
+      "It reads acronyms only, not other terms a reader may not know, so `## Configure the sharding rules` is not reported. It reads a word of 2 to 4 capitals in a Markdown heading of level 2 to 6, and it judges where a heading sits by the heading's first line alone. So a level-1 heading is not read, nor `> ## Configure CORS headers` or `- ## Configure CORS headers`, whose first line opens a quotation or a list item. A heading that continues a list item below its first line has no marker on its own line, so it is read and can be reported. That holds for an underlined heading at any depth of list, and for a `##` heading indented by three spaces or fewer. An acronym of 5 or more capitals, such as `CORSX`, or one written with dots, such as `C.O.R.S.`, is not reported.",
       "It flags some names written in capitals as acronyms, such as `TODO`, `PHP` and `AMD`, as in `## Recent changes and TODO` or `## Install the PHP Mailer`. Its finding says that some flagged words are names, and that a name can be left as it is.",
       "It reports only an acronym on its shipped list of 1342. The list holds acronyms that the READMEs and contributing guides of public repositories define, or that many of them write in capitals. So it misses others, such as `PVC` in `## Cut the PVC pipes` and `NFT` in `## Mint an NFT today`.",
       "It reports only an acronym that the `acronym-undefined` rule does not report anywhere in the document, so one acronym is never reported twice. Where both apply, only the prose finding is given, even when it is below the heading, as with `The CORS rules apply` below `## Configure CORS headers`.",
@@ -653,6 +653,8 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure the sharding rules\n\nText.\n`, found: [], control: { from: "the sharding", to: "CORS", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}> ## Configure CORS headers\n\nText.\n`, found: [], control: { from: "> ## Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- ## Configure CORS headers\n\nText.\n`, found: [], control: { from: "- ## Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  Configure CORS headers\n  ----------------------\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "- Intro\n\n  Configure", to: "- Configure", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  ## Configure CORS headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "- Intro\n\n  ## Configure", to: "- ## Configure", found: [] } },
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}# Configure CORS headers\n\nText.\n`, found: [], control: { from: "# Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure CORSX headers\n\nText.\n`, found: [], control: { from: "CORSX", to: "CORS", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure C.O.R.S. headers\n\nText.\n`, found: [], control: { from: "C.O.R.S.", to: "CORS", found: [headingAcronym("CORS")] } },
@@ -1307,7 +1309,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
  */
 const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "1a": [4],
-  "2c": [6, 3, 2, 1, 6, 8, 0, 1],
+  "2c": [8, 3, 2, 1, 6, 8, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
   "4a": [11, 13, 10, 2],
@@ -1361,7 +1363,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASU
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
-  "2c": ["a8fd8d4daee0e949", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
+  "2c": ["c7692d7b6ccf53e8", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],

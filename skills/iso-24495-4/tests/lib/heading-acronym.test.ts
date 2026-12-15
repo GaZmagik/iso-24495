@@ -77,10 +77,35 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys("# Configure CORS headers\n\nText.\n")).toEqual([]);
   });
 
-  test("a heading underlined with dashes is read as level 2, and one in a list or quotation is not read", () => {
+  test("a heading underlined with dashes is read as level 2, and one whose first line opens a list item or quotation is not read", () => {
     expect(keys(`${OPENING}Configure CORS headers\n----------------------\n\nText.\n`)).toEqual(["CORS"]);
     expect(keys(`${OPENING}> ## Configure CORS headers\n\nText.\n`)).toEqual([]);
     expect(keys(`${OPENING}- ## Configure CORS headers\n\nText.\n`)).toEqual([]);
+  });
+
+  // The measured rule places a heading by its first raw line alone, as the
+  // frozen detector does: a quotation or list marker there refuses it, and a
+  // "#" heading must start within three spaces. A heading that continues a
+  // list item has no marker on its own line, so it can be reported, though
+  // CommonMark puts it inside the item. A change here changes the measured rule.
+  test("a heading is placed by its first line alone, so one continuing a list item can be reported", () => {
+    const cases: ReadonlyArray<readonly [string, string, readonly number[]]> = [
+      ["at the top level", "## Configure CORS headers\n", [5]],
+      ["underlined, continuing a list item", "- Intro\n\n  Configure CORS headers\n  ----------------------\n", [7]],
+      ["underlined, continuing a nested list item", "- Intro\n\n  - Sub\n\n    Configure CORS headers\n    ---\n", [9]],
+      ["# heading, continuing a list item", "- Intro\n\n  ## Configure CORS headers\n", [7]],
+      ["# heading, continuing an ordered item", "1. Intro\n\n   ## Configure CORS headers\n", [7]],
+      ["# heading, continuing a nested item four spaces in", "- Intro\n\n  - Sub\n\n    ## Configure CORS headers\n", []],
+      ["# heading on the list marker's line", "- ## Configure CORS headers\n", []],
+      ["underlined heading on the list marker's line", "- Configure CORS headers\n  ---\n", []],
+      ["# heading in a quotation", "> ## Configure CORS headers\n", []],
+      ["# heading further down a quotation", "> Intro\n>\n> ## Configure CORS headers\n", []],
+      ["underlined heading further down a quotation", "> Intro\n>\n> Configure CORS headers\n> ---\n", []],
+    ];
+    for (const [name, body, lines] of cases) {
+      const text = `# Guide\n\nUse this guide.\n\n${body}\nSet the allowed origins.\n`;
+      expect(fires(text).map(finding => finding.line), name).toEqual([...lines]);
+    }
   });
 
   test("the project's own acronym list silences a key", () => {

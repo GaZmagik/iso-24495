@@ -30,9 +30,10 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * report.
  *
  * It ports the frozen measurement detector, version 4, without change to
- * what it decides. Each heading of level 2 to 6 outside any list or
- * quotation is read again as a paragraph by the acronym reading, in a copy
- * of the text. A key that reading reports in a heading is a candidate. A
+ * what it decides. Each heading of level 2 to 6 whose first raw line holds
+ * no quotation or list marker is read again as a paragraph by the acronym
+ * reading, in a copy of the text. A heading that continues a list item has no
+ * marker on that line, so it is read too. A key that reading reports in a heading is a candidate. A
  * candidate is refused when the prose findings name its key anywhere, when
  * the heading is one word, holds the key in brackets or holds two or more
  * acronyms, when the key has 5 or more letters, or when one of the gates
@@ -139,8 +140,10 @@ function asParagraph(text: string): string {
 const ATX_TOP = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
 /**
- * The candidates: each key the acronym reading reports in a top-level
- * heading of a copy of the text in which those headings are paragraphs.
+ * The candidates: each key the acronym reading reports in a heading read
+ * as a paragraph, in a copy of the text. A heading is read when its first raw
+ * line opens no quotation or list item and, for a "#" heading, starts within
+ * three spaces.
  *
  * @returns The candidates and every heading, or null when a key the prose
  *     findings name is missing from the copy, so the document is dropped.
