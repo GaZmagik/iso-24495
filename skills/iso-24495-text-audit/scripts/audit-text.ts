@@ -1,8 +1,9 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join, parse, relative, resolve, sep } from "node:path";
 import {
-  auditText,
+  auditProjectDocument,
   configHash,
+  formatNumberingSetAside,
   isAuditedDocument,
   listTextFiles,
   projectAcronyms,
@@ -11,6 +12,7 @@ import { CHECKLIST } from "../../iso-24495-4/scripts/lib/checklist.ts";
 import { checklistReading, formatChecklistReading } from "../../iso-24495-4/scripts/lib/checklist-reading.ts";
 import { designFindings, formatLocal, openingSection, type FileFinding } from "../../iso-24495-4/scripts/lib/design-checks.ts";
 import { pathFailure, writeTextFile } from "../../iso-24495-4/scripts/lib/failure.ts";
+import { finishDeclared, formatDeclared, readDocumentFacts, startDeclared, type DeclaredRun } from "../../iso-24495-4/scripts/lib/document-facts.ts";
 import { compareVersions, comparisonReport, formatComparison, type ComparedPaths, type Comparison } from "../../iso-24495-4/scripts/lib/restructure.ts";
 import { safeCell, safePathCell, skippedEntryWarning } from "../../iso-24495-4/scripts/lib/safe-text.ts";
 import type { Reading } from "../../iso-24495-4/scripts/lib/parse.ts";
@@ -41,14 +43,15 @@ export class UnsupportedSelection extends Error {
  *       [--before <file> [--author-text <file>]]
  *
  * `--project-dir` sets where paths are reported from and where the acronyms
- * file is looked for; the default is the current directory. `--json` also
+ * file and the declared facts file, `.iso-24495-4/document-facts.json`, are
+ * looked for; the default is the current directory. `--json` also
  * writes the findings to that file, replacing it. `--no-front-matter` reads a
  * leading "---" block as text.
  *
  * `--before` names the original of the selected file, which must then be one
  * file and not a directory. After the findings the command prints the
  * two-version comparison `formatComparison` describes, and the `--json`
- * report holds it under `restructure`, just before `checklist`.
+ * report holds it under `restructure`, before `declared` and `checklist`.
  * `--author-text` names wording the author gave for the restructure, and
  * needs `--before`. None of the three files may be a symbolic link, and each
  * must end in .md, .markdown or .txt.
@@ -59,8 +62,11 @@ export class UnsupportedSelection extends Error {
  * codes, 0 to 4, then apply, and the result is a promise.
  *
  * Otherwise nothing leaves the machine and the result is a number. After
- * the table of findings it prints the Part 5 checklist reading, and the
- * `--json` report holds the same reading under a last key, `checklist`.
+ * the table of findings and any comparison it prints the declared facts,
+ * when the facts file exists, as `formatDeclared` sets out, then any local
+ * Markdown findings, then the Part 5 checklist reading. The `--json`
+ * report holds the facts under `declared` and the reading under a last
+ * key, `checklist`.
  * Exit 0 means the audit ran, whatever it found. Exit 1 means a path could not be
  * read, is a symbolic link the comparison does not follow, or names a file
  * with an unsupported ending, or the findings file could not be written.
@@ -68,7 +74,9 @@ export class UnsupportedSelection extends Error {
  * directory selected.
  *
  * @param argv The whole command line, so the path is at index 2.
- * @param stdout Receives the table of findings, then the checklist reading.
+ * @param stdout Receives the table of findings, then any comparison, then
+ *     the declared facts when the facts file exists, then any local
+ *     Markdown findings, then the checklist reading.
  * @param stderr Receives a warning for each skipped entry, and the reason for
  *     exit 1 or 2.
  * @param dependencies Passed to `runAuditCli`, and unused otherwise.
@@ -151,7 +159,9 @@ export function runCli(
       stderr(`audit-text: ${comparing}`);
       return 1;
     }
-    const findings = auditTarget(target, projectDir, readFileSync, { frontMatter });
+    const declaredRun = startDeclared(readDocumentFacts(resolve(projectDir)));
+    const findings = auditTarget(target, projectDir, readFileSync, { frontMatter }, declaredRun);
+    const declared = finishDeclared(declaredRun);
     const setAside = new Set(findings.setAside?.map(entry => entry.path));
     for (const path of findings.skipped) {
       stderr(setAside.has(displayPath(path, resolve(projectDir))) ? setAsideWarning(path) : skippedEntryWarning(path));
@@ -170,11 +180,11 @@ export function runCli(
       jev: false,
       send: false,
       before: comparing !== null,
-      facts: [],
+      facts: declared.effects.length > 0 ? ["headingNumbers"] : [],
     });
     if (jsonPath !== undefined) {
       const restructure = comparing === null ? {} : { restructure: comparisonReport(comparing.comparison, comparing.paths) };
-      const problem = writeTextFile(jsonPath, JSON.stringify({ ...findings, ...restructure, checklist }, null, 2), "--json");
+      const problem = writeTextFile(jsonPath, JSON.stringify({ ...findings, ...restructure, declared, checklist }, null, 2), "--json");
       if (problem !== null) {
         stderr(`audit-text: ${problem}`);
         return 1;
@@ -182,6 +192,8 @@ export function runCli(
     }
     stdout(formatFindings(findings));
     if (comparing !== null) stdout(formatComparison(comparing.comparison, comparing.paths));
+    const declaredText = formatDeclared(declared, declaredRun);
+    if (declaredText !== null) stdout(declaredText);
     if (findings.localFindings.length > 0) stdout(formatLocal(findings.localFindings));
     // Printed apart from the table: the pull request check reuses formatFindings, and prints no reading.
     stdout(formatChecklistReading(checklist, CHECKLIST));
@@ -312,6 +324,10 @@ function displayPath(path: string, projectDir: string): string {
  * @param readText Replaces the file reader.
  * @param reading Pass `frontMatter: false` for text that cannot carry front
  *     matter. A leading "---" block is then read as text.
+ * @param declared The run's record of declared facts, from
+ *     `readDocumentFacts` through `startDeclared`. Each file read is
+ *     recorded in it, with what its declaration changed, for the caller to
+ *     echo. Left out, no declaration is honoured.
  * @returns The findings for each file read, the totals for each rule that
  *     fired, and `skipped`, the full path of every entry that was not read.
  *     A file that cannot be read is skipped and never thrown, so a single
@@ -327,6 +343,7 @@ export function auditTarget(
   projectDir: string,
   readText: ReadTextFile = readFileSync,
   reading: Reading = {},
+  declared: DeclaredRun = startDeclared(),
 ): TextAuditResult {
   const absoluteTarget = resolve(target);
   const absoluteProject = resolve(projectDir);
@@ -367,9 +384,10 @@ export function auditTarget(
       (findings.setAside ??= []).push({ path: displayPath(path, absoluteProject), reason: SET_ASIDE_REASON });
       continue;
     }
-    const markdown = /\.(?:md|markdown)$/i.test(path);
     const file = displayPath(path, absoluteProject);
-    const violations = auditText(text, { ...(frontMatter === undefined ? {} : { frontMatter }), knownAcronyms, fileName: path, markdown });
+    const markdown = /\.(?:md|markdown)$/i.test(path);
+    const options = { ...(frontMatter === undefined ? {} : { frontMatter }), knownAcronyms, fileName: path, markdown };
+    const violations = auditProjectDocument(text, file, options, findings, declared);
     findings.files[file] = { violations };
     if (markdown) {
       for (const finding of designFindings(text, reading, openingSection(text, reading))) {
@@ -417,6 +435,7 @@ export function formatFindings(findings: Omit<TextAuditResult, "localFindings">)
     `Finding count: ${findingCount}. Files read: ${Object.keys(findings.files).length}. Skipped entries: ${findings.skipped.length}.`,
     "Mechanical findings are proxies, not an ISO judgement.",
     "The user decides whether the text suits its readers and purpose.",
+    ...formatNumberingSetAside(findings),
   );
   return lines.join("\n");
 }
