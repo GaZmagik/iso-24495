@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { blocksInDoubt } from "../../scripts/lib/block-doubt.ts";
 
 // The two documents of issue 92. commonmark.js renders their numbered
-// headings as code, and the parser now pairs their fences the same way, so
-// neither is set aside any longer.
+// headings as code. The parser now pairs the comment's fences the same way,
+// so that document is read. The front matter one stays set aside: GitHub
+// reads the block as metadata and CommonMark reads its fence as open.
 const COMMENT_THEN_FENCE = "# T\n\n<!-- c -->~~~\n\n~~~\n\n## 1. A\n## 2. B\n\n## See also\n";
 const FENCE_IN_FRONT_MATTER = "---\nnote: |\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n\n## See also\n";
 
@@ -32,16 +33,31 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
     }
   });
 
-  test("is not one whose front matter holds a line shaped like a fence, as issue 92 reports", () => {
-    const read = [
+  test("is one whose front matter leaves a fence open, as issue 92 reports, unless front matter is off", () => {
+    const named = [
       FENCE_IN_FRONT_MATTER,
       "---\nnote: |\n  ```\n---\n",
-      "---\nnote: |\n\t~~~\n...\n",
-      "---\nnote: |\n  ~~~\n  x\n  ~~~\n---\n",
     ];
-    for (const text of read) {
-      expect(blocksInDoubt(text)).toBe(false);
+    for (const text of named) {
+      expect(blocksInDoubt(text), text).toBe(true);
+      // Read as text, the block is the document, and its fence is read where it stands.
+      expect(blocksInDoubt(text, { frontMatter: false }), text).toBe(false);
     }
+    // Fences that pair leave nothing open, and a tab under a paragraph makes
+    // four columns of indentation, which carries the paragraph on.
+    expect(blocksInDoubt("---\nnote: |\n  ~~~\n  x\n  ~~~\n---\n")).toBe(false);
+    expect(blocksInDoubt("---\nnote: |\n\t~~~\n...\n")).toBe(false);
+  });
+
+  test("is one where a tag before a no-break space would change the headings if read as commonmark.js reads it", () => {
+    const nbsp = "\u00a0";
+    // commonmark.js opens an HTML block at the tag, which takes the fence, so the headings show.
+    expect(blocksInDoubt(`# T\n\n<div${nbsp}>\n~~~\n\n## 1. A\n## 2. B\n`)).toBe(true);
+    // Both readings pair the two fences, so nothing changes.
+    expect(blocksInDoubt(`# T\n\n<div${nbsp}>\n~~~\n~~~\n\n## 1. A\n## 2. B\n`)).toBe(false);
+    // A no-break space away from a tag's name is ordinary text.
+    expect(blocksInDoubt(`# T\n\nText${nbsp}here.\n`)).toBe(false);
+    expect(blocksInDoubt(`# T\n\n<div>${nbsp}\n~~~\n`)).toBe(false);
   });
 
   test("stays named whatever line is added before it, as the reader of plain text it is", () => {

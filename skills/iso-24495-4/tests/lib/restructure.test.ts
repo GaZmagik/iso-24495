@@ -1163,14 +1163,17 @@ describe("a version whose code blocks parse.ts and CommonMark may read different
       const comparison = compareVersions(one, two, author);
       expect([comparison.before, comparison.after, comparison.author, comparison.moved, comparison.dropped, comparison.added]).toEqual([[], [], [], [], [], []]);
     }
-    // A fence left open in front matter is no longer set aside: the block
-    // is not front matter, so the swapped steps stand in its code block in
-    // either reading, and nothing is reported moved between them.
+    // A fence left open in front matter is set aside, as GitHub and
+    // CommonMark read the body differently. With front matter off, the block
+    // is the document, so the swapped steps stand in its code block and
+    // nothing is reported moved.
     const frontMatter = "---\nnote: |\n  ~~~\n---\n\n" + swapped;
     const compared = compareVersions(before, frontMatter, null);
-    expect(compared.setAside).toBeUndefined();
+    expect(compared.setAside).toEqual(["after"]);
     expect(compared.moved).toEqual([]);
-    expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after).toEqual(compared.after);
+    const asText = compareVersions(before, frontMatter, null, { frontMatter: false });
+    expect(asText.setAside).toBeUndefined();
+    expect(asText.moved).toEqual([]);
     // B2: a heading in the code block the fence after a generic HTML
     // block opens is no new heading.
     const generic = "# T\n\nIntro words here.\n\n<!-- c -->~~~\n\n<div>\n~~~\n\n~~~\n\n## See also\n";

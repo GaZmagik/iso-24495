@@ -597,10 +597,10 @@ describe("empty-signpost: a referral heading with nothing beneath it", () => {
     expect(signposts("# T\n\n<!-- c -->~~~\n\n<div>\n\n~~~\n\n~~~\n\n## See also\n")).toEqual([emptyAt(11)]);
   });
 
-  test("limits: headings are found as the shared reading finds them, so one inside an HTML block is read", () => {
-    // CommonMark makes the second line part of the HTML block. Every layout
-    // rule shares this reading; the oracle below cannot see it either.
-    expect(signposts("<div>\n## See also\n")).toEqual([emptyAt(2)]);
+  test("a heading line inside an HTML block is HTML, as CommonMark reads it, so it is no signpost", () => {
+    // CommonMark makes the second line part of the HTML block, to the next blank line.
+    expect(signposts("<div>\n## See also\n")).toEqual([]);
+    expect(signposts("<div>\n\n## See also\n")).toEqual([emptyAt(3)]);
   });
 
   test("an image counts even with no alternative text", () => {
@@ -751,7 +751,10 @@ describe("empty-signpost checked against Bun's renderer, a test oracle", () => {
       }
     }
     expect(shown).toEqual([]);
-    // 1,846 findings when this was written.
-    expect(checked).toBeGreaterThanOrEqual(1_846);
+    // 1,846 findings when this was written. 32 of them went when a closing
+    // `</pre>` alone came to open an HTML block, as CommonMark has it: the
+    // underline below it was then no heading in either renderer, and the
+    // signpost above held its text.
+    expect(checked).toBeGreaterThanOrEqual(1_814);
   }, 120_000);
 });
