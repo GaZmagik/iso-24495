@@ -56,11 +56,6 @@ for (const [index, { text }] of documents.entries()) {
   if (String(reference) !== String(bun)) disagreed[index] = [outcomes[0] ?? "", outcomes[1] ?? ""];
 }
 
-const rows = (letters: string) => {
-  const out: string[] = [];
-  for (let at = 0; at < letters.length; at += 96) out.push(`  "${letters.slice(at, at + 96)}",`);
-  return out;
-};
 const fixture = [
   "// Which planted headings the CommonMark reference, commonmark.js 0.31.2, shows",
   "// in each document of `fence-grid-documents.ts`, and what design-audit at",
@@ -93,3 +88,12 @@ const fixture = [
 ].join("\n");
 writeFileSync(join(import.meta.dir, "..", "fixtures", "fence-grid-renderings.ts"), fixture);
 console.log(`${documents.length} documents, ${Object.keys(disagreed).length} where the renderers disagree.`);
+
+/** The letters split into quoted lines of 96, for the fixture. */
+function rows(letters: string): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < letters.length; at += 96) {
+    out.push(`  "${letters.slice(at, at + 96)}",`);
+  }
+  return out;
+}

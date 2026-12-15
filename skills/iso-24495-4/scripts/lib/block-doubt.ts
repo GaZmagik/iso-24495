@@ -76,15 +76,17 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
 /**
  * Whether reading each tag `TAG_BEFORE_OTHER_SPACE` finds as commonmark.js
  * does, with a plain space after its name, changes the headings or which
- * other lines hold text a rule reads. The tag's own line and lines shaped
- * like a fence are left out, since the two readings show those as text and
- * markup or as code and HTML without changing a finding. Most such tags
- * change nothing, and those documents are read.
+ * other lines hold text a rule reads. The lines from the tag to the next
+ * blank line, which commonmark.js makes an HTML block, and lines shaped like
+ * a fence are left out, since the two readings show those as HTML or as
+ * text and code without changing a heading. A line past that blank line
+ * that one reading hides as code and the other shows still counts. Most
+ * such tags change nothing, and those documents are read.
  */
 function otherSpaceChangesBlocks(text: string, reading: Reading): boolean {
   if (!TAG_BEFORE_OTHER_SPACE.test(text)) return false;
   const source = toLines(text);
-  const tagLines = new Set(source.flatMap((line, index) => TAG_BEFORE_OTHER_SPACE.test(line) ? [index] : []));
+  const tagLines = new Set(source.flatMap((line, index) => TAG_BEFORE_OTHER_SPACE.test(line) ? blockFrom(source, index) : []));
   // A pattern with the global flag keeps its place between calls, so each
   // replacement makes its own.
   const spaced = text.replace(new RegExp(TAG_BEFORE_OTHER_SPACE.source, "gm"), "$1 ");
@@ -94,6 +96,13 @@ function otherSpaceChangesBlocks(text: string, reading: Reading): boolean {
     return JSON.stringify([read.allHeadings.map(heading => [heading.line, heading.level, heading.lines]), shown]);
   });
   return readings[0] !== readings[1];
+}
+
+/** The indexes of the lines from `start` up to the next blank line, or the end. */
+function blockFrom(lines: readonly string[], start: number): number[] {
+  const blank = lines.findIndex((line, index) => index > start && line.trim() === "");
+  const end = blank === -1 ? lines.length : blank;
+  return lines.slice(start, end).map((line, offset) => start + offset);
 }
 
 /** One raw element tag, with the index of its line. */

@@ -60,6 +60,17 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
     expect(blocksInDoubt(`# T\n\n<div>${nbsp}\n~~~\n`)).toBe(false);
   });
 
+  test("leaves out the lines commonmark.js would make the tag's HTML block, and counts text past it", () => {
+    const nbsp = "\u00a0";
+    // The front matter grid: commonmark.js holds the `---` line as HTML and
+    // Bun's renderer as code. Both show every heading, so it is read.
+    expect(blocksInDoubt(`---\nnote: |\n  <Div${nbsp}>\n  ~~~\n---\n~~~\n\n# T\n\n## 1. A\n## 2. B\n`, { frontMatter: false })).toBe(false);
+    // The block runs to the end of a text with no blank line below it.
+    expect(blocksInDoubt(`# T\n\n<div${nbsp}>\n~~~\nWords`)).toBe(false);
+    // Past the blank line, one reading hides the text as code and the other shows it.
+    expect(blocksInDoubt(`# T\n\n<div${nbsp}>\n~~~\n\nOpen the green door.\n`)).toBe(true);
+  });
+
   test("stays named whatever line is added before it, as the reader of plain text it is", () => {
     // Review B1: a start tag in inline code once hid the real one below it.
     const masked = "# `<pre>`\n<script>\n</pre>\n~~~\n</script>\n## See also\n";

@@ -31,7 +31,7 @@ const TAGS = [
   "<div>", "<section>", "<search>", "<link href=\"theme.css\">", "<option>", "<optgroup>", "<menuitem>",
   "<span>", "<span>x", "</span>", "</pre>", "<pre>", "<pre />", "<pre />:", "<style>", "<?q?>",
   "<x-q q='a b'>", "<x-q q=a>", "<!-- c -->", "<!-- c -->~~~", "<!-- c --!>~~~", "<![CDATA[~~~]]>",
-  "<!DOCTYPE markdown>", " <div>", "    <div>", "<div", "<div/>", "</DIV>", "<Div >", "foo",
+  "<!DOCTYPE markdown>", " <div>", "    <div>", "<div", "<div/>", "</DIV>", "<Div\u00a0>", "foo",
 ];
 
 /** One document of either grid. */
@@ -48,23 +48,33 @@ export interface FenceGridDocument {
  */
 export function fenceGridDocuments(): FenceGridDocument[] {
   const documents: FenceGridDocument[] = [];
-  for (const prefix of BODY_PREFIXES)
-    for (const tag of TAGS)
-      for (const first of FENCES)
-        for (const gap of ["\n", "\n\n"])
+  for (const prefix of BODY_PREFIXES) {
+    for (const tag of TAGS) {
+      for (const first of FENCES) {
+        for (const gap of ["\n", "\n\n"]) {
           for (const second of ["", ...FENCES.map(fence => fence + "\n\n")]) {
             documents.push({ grid: "body", text: "# Main guide\n\n" + prefix + tag + "\n" + first + gap + second + PLANTED });
           }
-  for (const prefix of SCALAR_PREFIXES)
-    for (const tag of TAGS)
-      for (const first of FENCES.slice(0, 2))
-        for (const middle of ["\n", "\n\n"])
-          for (const closing of ["---", "..."])
-            for (const gap of ["\n", "\n\n"])
+        }
+      }
+    }
+  }
+  for (const prefix of SCALAR_PREFIXES) {
+    for (const tag of TAGS) {
+      for (const first of FENCES.slice(0, 2)) {
+        for (const middle of ["\n", "\n\n"]) {
+          for (const closing of ["---", "..."]) {
+            for (const gap of ["\n", "\n\n"]) {
               for (const second of ["", first + "\n\n"]) {
                 const text = "---\nnote: |\n" + prefix + "  " + tag + middle + "  " + first + "\n" + closing + gap + second + PLANTED;
                 documents.push({ grid: "front matter", text });
               }
+            }
+          }
+        }
+      }
+    }
+  }
   return documents;
 }
 

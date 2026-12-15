@@ -2,6 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { blocksInDoubt } from "../../scripts/lib/block-doubt.ts";
 import { frontMatterCarriesBlock, frontMatterRange, headings, readDocument, structure, toLines } from "../../scripts/lib/parse.ts";
 
+/** Whether a text's front matter, read as Markdown, carries a block into its body. */
+function carries(text: string): boolean {
+  return frontMatterCarriesBlock(toLines(text));
+}
+
 /** The headings of a text as "line: wording", for a compact comparison. */
 function named(text: string): string[] {
   return headings(text).map(heading => `${heading.line}: ${heading.text}`);
@@ -51,8 +56,6 @@ describe("front matter that holds a fence, as issue 92 reports", () => {
   // front matter reads its lines as Markdown, so where that reading leaves a
   // block open at the closing delimiter the two readings of the body differ,
   // and the audits set the document aside.
-  const carries = (text: string) => frontMatterCarriesBlock(toLines(text));
-
   test("front matter stands when a fence it holds is still open at its end, and is named as carrying it", () => {
     for (const text of ["---\nnote: |\n  ~~~\n---\n", "---\nnote: |\n  ```\n...\n", "---\nnote: |\n  ~~~~ x\n  ~~~\n---\n"]) {
       expect(frontMatterRange(toLines(text)), text).not.toBeNull();
@@ -123,7 +126,6 @@ describe("front matter that holds a fence, as issue 92 reports", () => {
 
 describe("generic HTML blocks and fences, as the PR 104 review reports (B1 and B2)", () => {
   test("a fence below a generic HTML opener in front matter pairs nothing, so nothing carries into the body", () => {
-    const carries = (text: string) => frontMatterCarriesBlock(toLines(text));
     for (const tag of ["<div>", "<section>", "</div>", "<div class=\"x\">", "<div", "<table>", "<search>", "<link href=\"x\">", "<option>", "<optgroup>", "<menuitem>"]) {
       expect(carries(`---\nnote: |\n  ${tag}\n  ~~~\n\n---\n`), tag).toBe(false);
       expect(carries(`---\nnote: |\n  ${tag}\n  ~~~~\n\n---\n`), tag).toBe(false);

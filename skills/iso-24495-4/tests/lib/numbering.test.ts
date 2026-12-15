@@ -16,7 +16,7 @@ const SPECIMENS = new Map<string, Set<number>>();
 
 /** The rule's findings for a text, recorded for the oracle. */
 function run(
-  text: string, options: { fileName?: string; headingNumbers?: HeadingNumbers } = {},
+  text: string, options: { fileName?: string; headingNumbers?: HeadingNumbers; frontMatter?: boolean } = {},
   parsed: ReturnType<typeof structure> = structure(text), tally?: { lines: number },
 ): ReturnType<typeof uncitedNumberingViolations> {
   const found = uncitedNumberingViolations(text, parsed, options, tally);
@@ -359,6 +359,19 @@ describe("what counts as a citation", () => {
 
   test("a citation after two tags that never end is still read (B4)", () => {
     expect(lines(`${BASE}\nSee <a <b section\n2.\n`)).toEqual([]);
+  });
+
+  test("a quoted `<` that leaves a tag unended is noted once, so a later `<` looks no further (round 2 B4)", () => {
+    // The first `<a` steps over the quoted `'<b'` and finds no `>`, so the
+    // missing end is noted. The `<b` inside the quotes is then tried as a
+    // tag of its own, and the loop does not run, as that end is known missing.
+    const unended = "# Guide\n\n## 1. A\n\n## 2. B\n\nNotes <a title='<b' text.\n";
+    expect(lines(unended)).toEqual([3]);
+    // A citation after it is still read, with the tag and without.
+    expect(lines(unended.replace("text.", "see section 2."))).toEqual([]);
+    // The controls: a closed tag and an unquoted second `<` give the same question.
+    expect(lines(unended.replace("'<b' text.", "'<b'>text."))).toEqual([3]);
+    expect(lines(unended.replace("title='<b'", "<b"))).toEqual([3]);
   });
 
   test("a contents section is not searched, and ends at the next heading at any level", () => {
@@ -722,13 +735,16 @@ describe("issue 92: a hidden comment and front matter must not change how fences
     expect(lines("---\nnote: |\n  ```\n...\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
     expect(lines("---\r\nnote: |\r\n  ~~~\r\n---\r\n\r\n# T\r\n\r\n## 1. A\r\n## 2. B\r\n")).toEqual([]);
     // The controls: an ordinary value, a pair that closes inside the front
-    // matter, a fence four columns in, and a body fence that closes the one
-    // the front matter left open all leave the headings real.
+    // matter and a fence four columns in all leave the headings real.
     expect(lines("---\nnote: |\n  text\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
     expect(lines("---\nnote: |\n  ~~~\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
     expect(lines("---\nnote: |\n    ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
     expect(lines("---\nnote: |\n  ```a`b\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
-    expect(lines("---\nnote: |\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([10]);
+    // A body fence that closes the one the front matter left open shows the
+    // headings to CommonMark and hides them from GitHub, which reads the
+    // block as metadata, so the rule asks nothing. With front matter off,
+    // the block is text and the fences pair.
+    expect(lines("---\nnote: |\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
   });
 
   test("a fence below a generic HTML opener inside front matter reverses no body fence (B1)", () => {
@@ -737,9 +753,25 @@ describe("issue 92: a hidden comment and front matter must not change how fences
     // With no body fence the numbered headings stand, and the question is asked.
     expect(lines("---\nnote: |\n  <div>\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
     expect(lines("---\nnote: |\n  <section>\n  ```\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
-    // The control: prose in place of the tag makes the scalar line a fence
-    // and the body fence its closer.
-    expect(lines("---\nnote: |\n  code\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([11]);
+    // The control: prose in place of the tag makes the scalar line a fence,
+    // which the front matter carries into the body, so nothing is asked.
+    expect(lines("---\nnote: |\n  code\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
+  });
+
+  test("follows the caller's front matter setting, so a block read as text is not cleared at its delimiter (round 2 B1)", () => {
+    // Both renderers keep the two numbered lines inside the HTML block the
+    // `<div>` opens, which runs on past the delimiter to the next blank line.
+    const text = "---\nnote: |\n  <div>\n  ~~~\n---\n## 1. A\n## 2. B\n";
+    expect(run(text, { frontMatter: false }, structure(text, { frontMatter: false }))).toEqual([]);
+    expect(layoutViolations(text, { frontMatter: false }).filter(finding => finding.rule === "uncited-numbering")).toEqual([]);
+    // Read as front matter, the block carries the HTML block into the body,
+    // so the rule asks nothing either and the audits set the document aside.
+    expect(run(text)).toEqual([]);
+    expect(run(text, { headingNumbers: "not-cited" })).toEqual([]);
+    // The control: with no HTML or fence in the block, both readings ask.
+    const plain = "---\nnote: |\n  words\n---\n## 1. A\n## 2. B\n";
+    expect(run(plain, { frontMatter: false }, structure(plain, { frontMatter: false })).map(finding => finding.line)).toEqual([5]);
+    expect(run(plain).map(finding => finding.line)).toEqual([5]);
   });
 
   test("a fence below a generic HTML opener in the body pairs with no later fence (B2)", () => {

@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { blocksInDoubt } from "../scripts/lib/block-doubt.ts";
+import { designFindings } from "../scripts/lib/design-checks.ts";
+import { compareVersions } from "../scripts/lib/restructure.ts";
 import type { Reading } from "../scripts/lib/parse.ts";
 import {
   digitFlags,
@@ -143,5 +145,45 @@ describe("the record the grid is held to", () => {
     expect(cells).toHaveLength(26_400);
     expect(Object.keys(BASE_REPORTS_WHERE_RENDERERS_DISAGREE)).toHaveLength(300);
     expect(cells.filter(cell => !cell.agreed)).toHaveLength(600);
+  });
+});
+
+/**
+ * The second review's named witnesses, each with the headings both renderers
+ * show and what the audit gives with front matter read. Bun's renderer is
+ * asked again here, so a witness cannot pass against a reading nobody shows.
+ */
+const WITNESSES: ReadonlyArray<{ name: string; text: string; shown: string[]; report: string }> = [
+  // B1: front matter whose scalar holds `<div>` and a fence, with the body fence straight below the delimiter.
+  { name: "B1 no blank before the body fence", text: "---\nnote: |\n  <div>\n  ~~~\n---\n~~~\n\n# Guide\n\n## 1. A\n## 2. B\n", shown: ["Guide", "1. A", "2. B"], report: "set aside" },
+  // B1: a lone equals line underlines nothing, so the span continues a paragraph and the tilde line opens code.
+  { name: "B1 lone equals line then a span", text: "---\nnote: |\n\n  ===\n  <span>\n  ~~~\n---\n\n# Guide\n\n## 1. A\n## 2. B\n", shown: [], report: "set aside" },
+  { name: "B1 underline control", text: "---\nnote: |\n\n  Content\n  ===\n  <span>\n  ~~~\n---\n\n# Guide\n\n## 1. A\n## 2. B\n", shown: ["Content", "Guide", "1. A", "2. B"], report: "opening-version-date:10 uncited-numbering:12" },
+  { name: "B1 unclosed comment in front matter", text: "---\nnote: |\n  <!-- comment\n---\n\n# Guide\n\n## 1. A\n## 2. B\n", shown: [], report: "set aside" },
+  // B2: a link, option and closing pre tag each open an HTML block that takes the first fence.
+  { name: "B2 link tag after prose", text: "# Guide\n\nProse.\n<link href=\"/style.css\">\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  { name: "B2 option tag after prose", text: "# Guide\n\nProse.\n<option>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  { name: "B2 closing pre tag alone", text: "# Guide\n\n</pre>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  { name: "B2 guarded link variant", text: "# Guide\n\n<!-- c -->~~~\n\nProse.\n<link href=\"/style.css\">\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  // B2: a link definition holds a paragraph, so the span cannot open an HTML block and the fences pair.
+  { name: "B2 link definition then a span", text: "# Guide\n\n[ref]: x.md\n<span>\n~~~\n\n~~~\n\nOpen the green door.\n\n## See also\n", shown: ["Guide", "See also"], report: "empty-signpost:11 opening-version-date:1" },
+];
+
+describe("the second review's named witnesses", () => {
+  test.each(WITNESSES.map(witness => [witness.name, witness] as const))("%s gives what both renderers show", (name, witness) => {
+    const shown = [...Bun.markdown.html(witness.text).matchAll(/<h[1-6]>([\s\S]*?)<\/h[1-6]>/g)].map(match => match[1]);
+    expect(shown).toEqual(witness.shown);
+    const report = blocksInDoubt(witness.text)
+      ? "set aside"
+      : auditText(witness.text, { markdown: true, fileName: "guide.md" }).map(finding => `${finding.rule}:${finding.line}`).sort().join(" ");
+    expect(report).toBe(witness.report);
+  });
+
+  test("the link definition witness keeps its colour reference and its signpost in a comparison, as the base did", () => {
+    const text = WITNESSES.find(witness => witness.name === "B2 link definition then a span")?.text ?? "";
+    expect(designFindings(text, {}, undefined).filter(finding => finding.rule === "colour-reference").map(finding => finding.line)).toEqual([9]);
+    expect(compareVersions("# Guide\n", text, null).newHeadings.map(unit => unit.key)).toEqual(["See also"]);
+    const guarded = WITNESSES.find(witness => witness.name === "B2 guarded link variant")?.text ?? "";
+    expect(compareVersions("# Guide\n", guarded, null).newHeadings).toEqual([]);
   });
 });
