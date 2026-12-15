@@ -16,6 +16,7 @@ bun <skill-directory>/scripts/design-audit-cli.ts <file-or-directory> --project-
 ```
 
 Run every check of the offline [text audit](../iso-24495-text-audit/SKILL.md), including its [local Markdown checks](../iso-24495-text-audit/SKILL.md#local-markdown-checks).
+That includes its [heading acronym check](../iso-24495-text-audit/SKILL.md#heading-acronyms), whose finding says that some flagged words are names, and that about 86 in 100 of its warnings were right when measured.
 Report findings and prompts with their file and line.
 The user decides whether each matters to their readers.
 

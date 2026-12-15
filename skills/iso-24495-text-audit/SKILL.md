@@ -103,6 +103,16 @@ The overview label ignores case, inline formatting and a leading decimal section
 Bold prose and contents entries do not qualify.
 The separate need for a conclusion before detail is not detected mechanically, and no approved Jev gate supplies that judgement.
 
+## Heading acronyms
+
+The `heading-acronym-undefined` rule also reads Markdown alone.
+It reports an acronym that a heading of level 2 to 6 uses before the document explains it.
+It reports only an acronym on its shipped list of 1342, and none that `acronym-undefined` already reports.
+
+Some words it flags are names, such as `TODO` or `PHP`, so its finding says so and asks you to leave a name as it is.
+When it was measured on 63 warnings from public READMEs and contributing guides, 38 of the 44 it kept were right, about 86 in 100.
+Clause 2c's limits in the Part 5 checklist name what it misses.
+
 ## Workflow
 
 1. Read the path from `$ARGUMENTS`. Ask for a path when none was supplied.
