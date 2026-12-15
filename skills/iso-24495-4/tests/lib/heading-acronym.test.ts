@@ -196,6 +196,8 @@ describe("the version 2 refusals each refuse their case, and a near miss is repo
     const rows = ["CORS rules - Plugin", "Cache rules - Plugin", "Mail rules - Plugin"].map(row => `## ${row}\n\nText.\n`).join("\n");
     expect(keys(`${OPENING}${rows}`)).toEqual([]);
     expect(keys(`${OPENING}${rows.replace("Mail rules - Plugin", "Mail rules - Theme")}`)).toEqual(["CORS"]);
+    // The key must open the heading: the same directory with it second is reported.
+    expect(keys(`${OPENING}${rows.replace("CORS rules - Plugin", "Set CORS - Plugin")}`)).toEqual(["CORS"]);
   });
 
   test("gate 14, a capitalised name and the key as a two-word heading", () => {
@@ -211,6 +213,38 @@ describe("the version 2 refusals each refuse their case, and a near miss is repo
   test("near miss for the screens: the same definition below the heading leaves it reported", () => {
     const text = `${OPENING}## Configure CORS headers\n\nBrowsers apply Cross Origin Resource Sharing (CORS) to scripts.\n`;
     expect(keys(text)).toEqual(["CORS"]);
+  });
+
+  test("each way a screen reads a definition refuses one that no other way reads", () => {
+    const fence = "```";
+    // Screen C looks back 200 characters, so words this long put the start of
+    // a definition beyond it, and only screen A, which reads the whole line, sees it.
+    const long = "x".repeat(70);
+    const definitions = [
+      // Screen A, every word's initial: "of" gives the O.
+      `C${long} of R${long} S${long} (CORS)`,
+      // Screen A, the initials of the words that are not small: "of" is passed over.
+      `C${long} O${long} of R${long} S${long} (CORS)`,
+      // Screen B, every word's initial. Screen B runs again over the lines
+      // joined, where the CORS above takes the brackets with three words
+      // between and is passed over, so only the reading of one line sees it.
+      "CORS a b\nCORS (Cats of Red Sand)",
+      // Screen B, the initials of the words that are not small.
+      "CORS a b\nCORS (Cats Orange the Red Sand)",
+      // Screen C, a run of words inside the brackets, ahead of other words.
+      "(Cats Orange Red Sand, also called CORS)",
+      // Screen C, every word's initial before the brackets.
+      "Use Cats of Red Sand (the CORS policy)",
+      // Screen A over the lines joined, every word's initial. The line break
+      // hides it from screen A on one line, and screen C starts at the first
+      // bracket, so it never sees the word before it.
+      "Cats (of Red\nSand (CORS)",
+      // Screen A over the lines joined, the initials of the words that are not small.
+      "Cross (Origin for Resource\nSharing (CORS)",
+    ];
+    for (const definition of definitions) {
+      expect(keys(`${OPENING}${fence}\n${definition}\n${fence}\n\n## Configure CORS headers\n\nText.\n`), definition).toEqual([]);
+    }
   });
 
   test("screens A to D read a definition the prose reading skips, such as one in code, and a near miss in code is reported", () => {
