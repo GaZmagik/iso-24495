@@ -1,4 +1,4 @@
-import { toLines, type Heading, type structure } from "./parse.ts";
+import { frontMatterRange, toLines, type Heading, type structure } from "./parse.ts";
 import { decodeEntities, renderInline } from "./inline-wording.ts";
 import type { Violation } from "./types.ts";
 
@@ -380,8 +380,10 @@ const LONG_HTML_ENDS: readonly RegExp[] = [/-->/g, /\?>/g, />/g, /\]\]>/g, /<\/p
  * quotation. Below a line shaped like a fence that stands in either kind of
  * HTML, no heading is read at all: CommonMark reads that line as HTML, and
  * the structural reading may pair the fences the other way. The same holds
- * below a fence-shaped line straight below a table. A setext heading must
- * also stand below a blank line or open the text.
+ * below a fence-shaped line straight below a table. Nothing inside front
+ * matter the reading accepts counts here, because that reading sets the
+ * block aside only when no fence it holds is left open. A setext heading
+ * must also stand below a blank line or open the text.
  */
 function clearOfHtml(lines: readonly string[]): (heading: Heading) => boolean {
   // 1 where the line is clear: no `<` or `|` above it since a blank line, and no long HTML open.
@@ -396,6 +398,10 @@ function clearOfHtml(lines: readonly string[]): (heading: Heading) => boolean {
   const open = new Uint8Array(LONG_HTML_ENDS.length);
   let anyOpen = false;
   let fenceInHtml = false;
+  // Front matter the reading accepts is set aside as metadata, and the
+  // reading certifies that no fence it holds is left open, so nothing in
+  // it carries into the body below. Its closing line clears every state.
+  const frontMatterEnd = frontMatterRange(lines)?.end ?? -1;
   for (const [index, line] of lines.entries()) {
     clearLine[index + 1] = angle || table || anyOpen || fenceInHtml ? 0 : 1;
     if ((angle || table || anyOpen) && FENCE_SHAPE.test(line)) fenceInHtml = true;
@@ -408,6 +414,13 @@ function clearOfHtml(lines: readonly string[]): (heading: Heading) => boolean {
       if (line.includes("|") && isDelimiterRow(line)) table = true;
     }
     anyOpen = longHtmlAfter(line, open);
+    if (index === frontMatterEnd) {
+      angle = false;
+      table = false;
+      fenceInHtml = false;
+      open.fill(0);
+      anyOpen = false;
+    }
   }
   return heading => {
     // A setext heading's text is the whole paragraph above its underline, so

@@ -591,6 +591,12 @@ describe("empty-signpost: a referral heading with nothing beneath it", () => {
     expect(signposts("## See also\n\n<!-- a --!>\n")).toEqual([]);
   });
 
+  test("a signpost in the code block a generic HTML block leaves the next fence to open is not read (B2)", () => {
+    expect(signposts("# T\n\n<!-- c -->~~~\n\n<div>\n~~~\n\n~~~\n\n## See also\n")).toEqual([]);
+    // The control: a blank below the tag pairs the fences, and the signpost stands.
+    expect(signposts("# T\n\n<!-- c -->~~~\n\n<div>\n\n~~~\n\n~~~\n\n## See also\n")).toEqual([emptyAt(11)]);
+  });
+
   test("limits: headings are found as the shared reading finds them, so one inside an HTML block is read", () => {
     // CommonMark makes the second line part of the HTML block. Every layout
     // rule shares this reading; the oracle below cannot see it either.

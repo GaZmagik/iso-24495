@@ -233,10 +233,14 @@ export function finishDeclared(run: DeclaredRun): DeclaredReport {
 }
 
 /**
- * The report as Markdown lines: a table of each honoured declaration with
- * what it changed, then a blank line that ends the table, then how many
- * Markdown files read declare nothing, how many declarations name a file the
- * run did not read, when any do, and each problem. Paths in the table are
+ * The report as Markdown lines: a blank line, a table of each honoured
+ * declaration with what it changed, then a blank line that ends the
+ * table, then how many Markdown files read declare nothing, how many
+ * declarations name a file the run did not read, when any do, and each
+ * problem, then a blank line. The outer blank lines keep the block out
+ * of any table printed above it and keep its last lines apart from any
+ * section printed below, so a renderer reads the facts under their own
+ * table headings. Paths in the table are
  * code spans, as `safePathCell` prints them, and values pass through
  * `safeCell`. A problem names a rejected key or path only as `named` does.
  * At most 20 problems are listed, and the rest are counted.
@@ -248,7 +252,7 @@ export function finishDeclared(run: DeclaredRun): DeclaredReport {
  */
 export function formatDeclared(report: DeclaredReport, run: Pick<DeclaredRun, "markdownFiles" | "declaredMarkdownFiles">): string | null {
   if (report.source === null) return null;
-  const lines = [`Declared facts (${report.source})`, "| File | Fact | Value | Effect |", "|------|------|-------|--------|"];
+  const lines = ["", `Declared facts (${report.source})`, "| File | Fact | Value | Effect |", "|------|------|-------|--------|"];
   for (const effect of report.effects) {
     lines.push(`| ${safePathCell(effect.file)} | ${effect.fact} | ${safeCell(effect.value)} | ${effectWords(effect)} |`);
   }
@@ -262,6 +266,7 @@ export function formatDeclared(report: DeclaredReport, run: Pick<DeclaredRun, "m
     lines.push(`Problem: ${problem}`);
   }
   if (report.problems.length > PROBLEMS_LISTED) lines.push(`Problems not listed: ${report.problems.length - PROBLEMS_LISTED}.`);
+  lines.push("");
   return lines.join("\n");
 }
 

@@ -1171,6 +1171,12 @@ describe("a version whose code blocks parse.ts and CommonMark may read different
     expect(compared.setAside).toBeUndefined();
     expect(compared.moved).toEqual([]);
     expect(compareVersions(before, frontMatter, null, { frontMatter: false }).after).toEqual(compared.after);
+    // B2: a heading in the code block the fence after a generic HTML
+    // block opens is no new heading.
+    const generic = "# T\n\nIntro words here.\n\n<!-- c -->~~~\n\n<div>\n~~~\n\n~~~\n\n## See also\n";
+    expect(compareVersions(before, generic, null).newHeadings).toEqual([]);
+    const paired = "# T\n\nIntro words here.\n\n<!-- c -->~~~\n\n<div>\n\n~~~\n\n~~~\n\n## See also\n";
+    expect(compareVersions(before, paired, null).newHeadings.map(unit => unit.key)).toEqual(["See also"]);
   });
 
   test("names each version it set aside, and prints not compared in place of the counts", () => {

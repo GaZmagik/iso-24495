@@ -1489,6 +1489,12 @@ describe("a document whose fences a hidden comment or front matter once paired d
     "# T\n\nVersion 1.0\n\n<?x?>```\n\n```\n\n",
     "# T\n\nVersion 1.0\n\n<!X\n>~~~\n\n~~~\n\n",
     "---\nnote: |\n  ~~~\n---\n\n# T\n\n",
+    // B1: the scalar fence sits in a generic HTML block, so the front
+    // matter stands and the body fence opens the code block.
+    "---\nnote: |\n  <div>\n  ~~~\n---\n\n~~~\n\n# T\n\n",
+    // B2: the fence below the generic opener pairs nothing, so the next
+    // fence opens the code block.
+    "# T\n\nVersion 1.0\n\n<!-- c -->~~~\n\n<div>\n~~~\n\n~~~\n\n",
   ];
 
   test("gives no finding, offline, whatever the document holds", () => {
@@ -1502,6 +1508,10 @@ describe("a document whose fences a hidden comment or front matter once paired d
   test("gives no finding that a comment's text, hidden as code, would have answered", () => {
     expect(auditText("# T\n\n<!-- c -->~~~\nVersion 1.2.0\n~~~\n", { markdown: true })).toEqual([]);
     expect(auditText("# T\n\nVersion 1.2.0\n", { markdown: true })).toEqual([]);
+  });
+
+  test("a document the guard sets aside gives the audit as a library no finding either (B4)", () => {
+    expect(auditText("# T\n\n<pre>\n</style>\n\n~~~\n</pre>\n\n## See also\n", { markdown: true })).toEqual([]);
   });
 
   test("reads front matter switched off as text, as before", () => {

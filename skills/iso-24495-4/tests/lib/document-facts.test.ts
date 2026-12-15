@@ -64,6 +64,13 @@ describe("readDocumentFacts reads .iso-24495-4/document-facts.json", () => {
     expect(factsFor(facts, "a.md")).toEqual({});
   });
 
+  test("an entry that declares no fact is no problem and honours nothing (B4)", () => {
+    const facts = read("{\"version\":1,\"documents\":{\"x.md\":{}}}");
+    expect(facts.problems).toEqual([]);
+    expect(facts.documents.size).toBe(0);
+    expect(factsFor(facts, "x.md")).toEqual({});
+  });
+
   test("a version 1 file with no documents declares nothing and is no problem", () => {
     expect(read("{\"version\": 1}")).toEqual({ source: FACTS_FILE, documents: new Map(), problems: [] });
   });
@@ -159,6 +166,7 @@ describe("the run's record and the echo", () => {
     expect(report.effects.map(effect => [effect.file, effect.questionsNotRaised, effect.questionsMadeFindings])).toEqual([["a.md", 1, 0], ["b.md", 0, 1], ["c.md", 0, 0]]);
     expect([report.problems, report.unread]).toEqual([[], 0]);
     expect(formatDeclared(report, run)).toBe([
+      "",
       `Declared facts (${FACTS_FILE})`,
       "| File | Fact | Value | Effect |",
       "|------|------|-------|--------|",
@@ -167,6 +175,7 @@ describe("the run's record and the echo", () => {
       "| `c.md` | headingNumbers | cited | No finding changed. |",
       "",
       "Not declared: headingNumbers for 1 of 4 Markdown files read.",
+      "",
     ].join("\n"));
   });
 
@@ -175,7 +184,7 @@ describe("the run's record and the echo", () => {
     recordDeclared(run, "a.txt", UNCITED, { fileName: "a.txt", markdown: false });
     const report = finishDeclared(run);
     expect(report.effects.map(effect => effect.questionsNotRaised)).toEqual([0]);
-    expect(formatDeclared(report, run)?.split("\n").slice(-1)).toEqual(["Not declared: headingNumbers for 0 of 0 Markdown files read."]);
+    expect(formatDeclared(report, run)?.split("\n").slice(-2)).toEqual(["Not declared: headingNumbers for 0 of 0 Markdown files read.", ""]);
   });
 
   test("the effect follows the front matter setting and the file name the audit used", () => {
@@ -189,11 +198,11 @@ describe("the run's record and the echo", () => {
     const one = startDeclared(facts({ "gone.md": { headingNumbers: "cited" } }));
     const report = finishDeclared(one);
     expect([report.unread, report.problems]).toEqual([1, []]);
-    expect(formatDeclared(report, one)?.split("\n").at(-1)).toBe("Not read: 1 declaration names a file this run did not read, so it changed nothing.");
+    expect(formatDeclared(report, one)?.split("\n").at(-2)).toBe("Not read: 1 declaration names a file this run did not read, so it changed nothing.");
     const two = startDeclared(facts({ "a.md": { headingNumbers: "cited" }, "b.md": { headingNumbers: "cited" } }, ["Earlier."]));
     const both = finishDeclared(two);
     expect([both.unread, both.problems]).toEqual([2, ["Earlier."]]);
-    expect(formatDeclared(both, two)?.split("\n").slice(-2)).toEqual(["Not read: 2 declarations name files this run did not read, so they changed nothing.", "Problem: Earlier."]);
+    expect(formatDeclared(both, two)?.split("\n").slice(-3)).toEqual(["Not read: 2 declarations name files this run did not read, so they changed nothing.", "Problem: Earlier.", ""]);
   });
 
   test("with no facts file nothing is printed; with one, its problems are listed up to 20 and the rest counted", () => {
@@ -202,15 +211,15 @@ describe("the run's record and the echo", () => {
     const run = startDeclared(facts({}, problems));
     recordDeclared(run, "a.md", UNCITED, { fileName: "a.md", markdown: true });
     const lines = (formatDeclared(finishDeclared(run), run) ?? "").split("\n");
-    expect(lines.slice(3, 6)).toEqual(["", "Not declared: headingNumbers for 1 of 1 Markdown file read.", "Problem: Problem 0."]);
+    expect(lines.slice(4, 7)).toEqual(["", "Not declared: headingNumbers for 1 of 1 Markdown file read.", "Problem: Problem 0."]);
     expect(lines.filter(line => line.startsWith("Problem: "))).toHaveLength(20);
-    expect(lines.at(-1)).toBe("Problems not listed: 3.");
+    expect(lines.at(-2)).toBe("Problems not listed: 3.");
   });
 
   test("a path and a value are printed as code and as a safe cell", () => {
     const run = startDeclared(facts({ "a|b`c.md": { headingNumbers: "cited" } }));
     recordDeclared(run, "a|b`c.md", UNCITED, { fileName: "a|b`c.md", markdown: true });
-    expect(formatDeclared(finishDeclared(run), run)?.split("\n")[3]).toBe("| ``a\\|b`c.md`` | headingNumbers | cited | 1 uncited-numbering question was not raised. |");
+    expect(formatDeclared(finishDeclared(run), run)?.split("\n")[4]).toBe("| ``a\\|b`c.md`` | headingNumbers | cited | 1 uncited-numbering question was not raised. |");
   });
 
   test("the table ends before the lines after it, so a renderer reads each of them as text, not as a row", () => {
@@ -220,6 +229,27 @@ describe("the run's record and the echo", () => {
     const table = shown.slice(shown.indexOf("<table>"), shown.indexOf("</table>"));
     expect([...table.matchAll(/<tr>/g)]).toHaveLength(2);
     expect(shown.slice(shown.indexOf("</table>"))).toContain("Problem: A key of 29 characters (not shown)");
+  });
+
+  test("in a whole report the facts table keeps its own headings, clear of the table above and the text below (B3)", () => {
+    const run = startDeclared(facts({ "a.md": { headingNumbers: "cited" } }));
+    recordDeclared(run, "a.md", UNCITED, { fileName: "a.md", markdown: true });
+    const before = ["Mechanical findings", "| File | Line | Rule | Finding |", "|------|------|------|---------|", "| `a.md` | 1 | some-rule | A finding. |", "Mechanical findings are proxies, not an ISO judgement."].join("\n");
+    const report = [before, formatDeclared(finishDeclared(run), run) ?? "", "Part 5 checklist reading: the next section."].join("\n");
+    const shown = Bun.markdown.html(report);
+    const tables = [...shown.matchAll(/<table>([^]*?)<\/table>/g)].map(match => match[1] ?? "");
+    // One table for the findings and one for the facts. The facts rows sit
+    // under Fact, Value and Effect, never under Line, Rule and Finding.
+    expect(tables).toHaveLength(2);
+    expect(tables[0]).not.toContain("Declared facts");
+    expect(tables[0]).not.toContain("question was not raised");
+    expect(tables[1]).toContain("Effect");
+    expect(tables[1]).toContain("1 uncited-numbering question was not raised.");
+    // The status lines and the section after them are text, in no table.
+    expect(shown.slice(shown.lastIndexOf("</table>"))).toContain("Not declared: headingNumbers for 0 of 1 Markdown file read.");
+    expect(shown.slice(shown.lastIndexOf("</table>"))).toContain("Part 5 checklist reading");
+    const paragraphs = [...shown.matchAll(/<p>([^]*?)<\/p>/g)].map(match => match[1] ?? "");
+    expect(paragraphs.some(paragraph => paragraph.includes("Not declared") && paragraph.includes("Part 5 checklist reading"))).toBe(false);
   });
 
   test("an honoured declaration whose path holds a pipe and a tag renders as one cell of code", () => {
@@ -240,7 +270,7 @@ describe("the run's record and the echo", () => {
       { file: "b.md", fact: "headingNumbers" as const, value: "not-cited" as const, rule: "uncited-numbering" as const, questionsNotRaised: 0, questionsMadeFindings: 2 },
     ] };
     const lines = (formatDeclared(report, { markdownFiles: 2, declaredMarkdownFiles: 2 }) ?? "").split("\n");
-    expect(lines[3]).toContain("2 uncited-numbering questions were not raised.");
-    expect(lines[4]).toContain("2 uncited-numbering questions were reported as a finding.");
+    expect(lines[4]).toContain("2 uncited-numbering questions were not raised.");
+    expect(lines[5]).toContain("2 uncited-numbering questions were reported as a finding.");
   });
 });

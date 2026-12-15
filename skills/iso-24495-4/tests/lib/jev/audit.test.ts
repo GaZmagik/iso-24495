@@ -1258,6 +1258,18 @@ test("a design preview prints the title finding of a document that follows a ref
   }
 });
 
+test("front matter whose scalar holds generic HTML and a fence is recognised, so the document is not refused (B1)", () => {
+  const directory = mkdtempSync(join(tmpdir(), "jev-front-matter-generic-"));
+  try {
+    writeFileSync(join(directory, "a.md"), "---\nnote: |\n  <div>\n  ~~~\n---\n\n# Guide\n\nThis guide helps you install the tool.\n");
+    const selection = selectDocuments(directory, directory);
+    expect(selection.documents.map(document => [document.file, document.refusal])).toEqual([["a.md", undefined]]);
+    expect(selection.documents[0]?.plan.candidates.length).toBeGreaterThan(0);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("the text audit's Jev preview prints the title finding of a document that follows a refused one", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-text-preview-after-refused-"));
   try {

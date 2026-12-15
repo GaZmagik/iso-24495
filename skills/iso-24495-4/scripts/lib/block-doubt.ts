@@ -30,8 +30,10 @@ export function setAsideWarning(path: string): string {
  * blocks as CommonMark does: the rest of a comment, processing
  * instruction, declaration or CDATA line starts no fence or other block,
  * and front matter that would leave a fence open is not read as front
- * matter. It does not find every difference between the two readers
- * (issue 95 lists others).
+ * matter. A fence line inside a generic HTML block, such as the one a
+ * `<div>` opens to the next blank line, pairs nothing either, in the
+ * body and in front matter alike. It does not find every difference
+ * between the two readers (issue 95 lists others).
  *
  * The condition is broader than the disagreement it stands for, so it can
  * cost findings, as with a start tag in inline code. It reads the text

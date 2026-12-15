@@ -114,6 +114,8 @@ describe("uncited-numbering: numbered headings that nothing in the file cites", 
     expect(identifierOf("1. Install")).toBe("1");
     expect(identifierOf("*1. Install")).toBeNull();
     expect(identifierOf("1. <!-- x -->")).toBeNull();
+    // The source and the rendered wording must open with the same number.
+    expect(identifierOf("1. Install", "2. Install")).toBeNull();
   });
 });
 
@@ -126,6 +128,11 @@ describe("what does not count as numbered", () => {
 
   test("a title is only the first level-1 heading, so a later one is counted", () => {
     expect(lines("# T\n\n# 1. A\n\n# 2. B\n")).toEqual([3]);
+  });
+
+  test("the first level-1 heading apart, a numbered heading counts wherever it stands, above that heading or with none (B5)", () => {
+    expect(lines("## 1. Before the title\n\n# Reader guide\n\n## 2. After the title\n")).toEqual([1]);
+    expect(lines("## 1. A\n## 2. B\n")).toEqual([1]);
   });
 
   test("letters, Roman numerals, step labels and bare numbers are not read", () => {
@@ -338,6 +345,22 @@ describe("what counts as a citation", () => {
     expect(lines("# T\n\n## Contents\n\n- x\n\nSee step 2 for\nnotes\n---\n\n## 1. A\n\n## 2. B\n")).toEqual([]);
   });
 
+  test("a contents heading underlined as a setext heading opens a contents section too (B4)", () => {
+    expect(lines("# T\n\nContents\n--------\n\n- [Install](#1-a)\n- [Run](#2-b)\n\n## 1. A\n## 2. B\n")).toEqual([9]);
+  });
+
+  test("a contents section that is the last heading runs to the end of the text (B4)", () => {
+    expect(lines(`${BASE}\n## Contents\n\n- [Install](#1-install)\n- [Run](#2-run)\n`)).toEqual([5]);
+  });
+
+  test("a version heading beside a counted pair names no citation target (B4)", () => {
+    expect(lines("# T\n\n## v1.2.3\n\n## 1. A\n\n## 2. B\n")).toEqual([5]);
+  });
+
+  test("a citation after two tags that never end is still read (B4)", () => {
+    expect(lines(`${BASE}\nSee <a <b section\n2.\n`)).toEqual([]);
+  });
+
   test("a contents section is not searched, and ends at the next heading at any level", () => {
     const contents = "# T\n\n## Contents\n\n- See 1 and [Run](#2-run)\n\n## 1. Install\n\n## 2. Run\n";
     expect(lines(contents)).toEqual([7]);
@@ -383,6 +406,10 @@ describe("headings the rule cannot be sure of are not counted", () => {
   });
 
   test("a table's delimiter row on any line from the blank line above sets a heading aside, as the table may run on into it", () => {
+    // Cells aligned with a colon at either end, and at both, are delimiters too (B4).
+    expect(lines("# T\n\n| A | B | C |\n| :--- | ---: | :-: |\n## 1. A\n## 2. B\n")).toEqual([]);
+    // A pipe alone is no delimiter row.
+    expect(lines("# T\n\n|\n\n## 1. A\n\n## 2. B\n")).toEqual([5]);
     expect(lines("# T\n\n| a |\n|---|\n## 1. A\n## 2. B\n")).toEqual([]);
     expect(lines("# T\n\n| a |\n|---|\n\n## 1. A\n\n## 2. B\n")).toEqual([6]);
     expect(lines("# T\n\n```\nx | y\n```\n\n## 1. A\n\n## 2. B\n")).toEqual([7]);
@@ -433,6 +460,10 @@ describe("headings the rule cannot be sure of are not counted", () => {
   test("an ATX heading's own line must open with its hashes", () => {
     expect(lines("<!-- c -->## 1. A\n\n## 2. B\n\n## 3. C\n")).toEqual([3]);
     expect(lines("   ## 1. A\n\n## 2. B\n")).toEqual([1]);
+    // A parse a caller hands the rule can name a heading on a line that
+    // opens with hidden markup, though the structural reading cannot.
+    const parsed = structure("## 1. A\n\n## 2. B\n");
+    expect(run("<!-- c -->## 1. A\n\n## 2. B\n", {}, parsed)).toEqual([]);
   });
 });
 
@@ -698,6 +729,24 @@ describe("issue 92: a hidden comment and front matter must not change how fences
     expect(lines("---\nnote: |\n    ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
     expect(lines("---\nnote: |\n  ```a`b\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([8]);
     expect(lines("---\nnote: |\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([10]);
+  });
+
+  test("a fence below a generic HTML opener inside front matter reverses no body fence (B1)", () => {
+    // The body fence opens the code block, so nothing is asked.
+    expect(lines("---\nnote: |\n  <div>\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    // With no body fence the numbered headings stand, and the question is asked.
+    expect(lines("---\nnote: |\n  <div>\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
+    expect(lines("---\nnote: |\n  <section>\n  ```\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([9]);
+    // The control: prose in place of the tag makes the scalar line a fence
+    // and the body fence its closer.
+    expect(lines("---\nnote: |\n  code\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([11]);
+  });
+
+  test("a fence below a generic HTML opener in the body pairs with no later fence (B2)", () => {
+    expect(lines("# T\n\n<!-- c -->~~~\n\n<div>\n~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    expect(lines("# T\n\n<div>\n~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([]);
+    // The control: a blank below the tag ends its block, and the fences pair.
+    expect(lines("# T\n\n<div>\n\n~~~\n\n~~~\n\n## 1. A\n## 2. B\n")).toEqual([9]);
   });
 });
 

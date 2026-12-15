@@ -16,6 +16,7 @@ const UNCITED = "# Guide\n\nIntro.\n\n## 1. Install\n\nText.\n\n## 2. Run\n\nTex
 
 /** The echo a project gives when it declares a.md cited and b.md not cited, and reads c.md too. */
 const ECHO = [
+  "",
   "Declared facts (.iso-24495-4/document-facts.json)",
   "| File | Fact | Value | Effect |",
   "|------|------|-------|--------|",
@@ -25,6 +26,7 @@ const ECHO = [
   "Not declared: headingNumbers for 1 of 3 Markdown files read.",
   "Not read: 1 declaration names a file this run did not read, so it changed nothing.",
   "Problem: The key `readerKnows` for `a.md` is not understood and is not honoured.",
+  "",
 ].join("\n");
 
 /** A project of three uncited documents and a facts file that declares two of them. */
@@ -147,13 +149,37 @@ describe("each command honours the facts file and echoes what it changed", () =>
       expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], line => design.push(line), () => {}, { env: {} })).toBe(0);
       echoes.push(design[1] ?? "");
       for (const echo of echoes) {
-        expect(echo).toStartWith("Declared facts");
+        expect(echo).toStartWith("\nDeclared facts");
         const shown = Bun.markdown.html(echo);
         expect(shown).not.toContain("<img");
         expect(shown).not.toContain("onerror");
         const table = shown.slice(shown.indexOf("<table>"), shown.indexOf("</table>"));
         expect([...table.matchAll(/<tr>/g)]).toHaveLength(2);
         expect(shown.slice(shown.indexOf("</table>")).match(/Problem: /g)).toHaveLength(4);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test("a whole printed report renders the facts under their own table headings (B3)", async () => {
+    const directory = project();
+    try {
+      const reports: string[] = [];
+      const text: string[] = [];
+      expect(runTextCli(["bun", "cli", directory, "--project-dir", directory], line => text.push(line), () => {})).toBe(0);
+      reports.push(text.join("\n"));
+      const design: string[] = [];
+      expect(await runDesignCli(["bun", "cli", directory, "--project-dir", directory], line => design.push(line), () => {}, { env: {} })).toBe(0);
+      reports.push(design.join("\n"));
+      for (const report of reports) {
+        const shown = Bun.markdown.html(report);
+        const tables = [...shown.matchAll(/<table>([^]*?)<\/table>/g)].map(match => match[1] ?? "");
+        const facts = tables.filter(table => table.includes("question was not raised"));
+        expect(facts).toHaveLength(1);
+        expect(facts[0]).toContain("Effect");
+        expect(facts[0]).not.toContain("Finding |");
+        expect(tables.filter(table => table.includes("Declared facts"))).toEqual([]);
       }
     } finally {
       rmSync(directory, { recursive: true, force: true });
