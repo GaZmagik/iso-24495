@@ -104,16 +104,21 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys(text.replace(" (Quick Zone Xfer)", ""))).toEqual(["CORS"]);
   });
 
-  test("a document set aside only when its front matter is read as text gives no finding either", () => {
+  test("the block guard and the headings read front matter as the caller does", () => {
     // The fences sit inside a YAML block scalar. Read as front matter they are text;
     // read as Markdown they are a code block, and the default reading is in doubt.
     const fenced = "  ```\n  x\n  ```\n";
     const text = `---\ntitle: Probe\nbody: |\n${fenced}---\n\n${OPENING}## Configure CORS headers\n\nText.\n`;
     expect(blocksInDoubt(text)).toBe(true);
     expect(blocksInDoubt(text, { frontMatter: false })).toBe(false);
-    for (const [body, count] of [[text, 0], [text.replace(fenced, ""), 1]] as const) {
-      expect(auditText(body, { markdown: true, frontMatter: false }).filter(finding => finding.rule === HEADING_ACRONYM_RULE)).toHaveLength(count);
-    }
+    const reported = (reading: { frontMatter?: boolean }): number =>
+      auditText(text, { markdown: true, ...reading }).filter(finding => finding.rule === HEADING_ACRONYM_RULE).length;
+    expect(reported({})).toBe(0);
+    expect(reported({ frontMatter: false })).toBe(1);
+    // Called on its own, the rule sets the document aside by the reading it is given.
+    const asText = (copy: string): Violation[] => auditText(copy, { frontMatter: false }).filter(finding => finding.rule === "acronym-undefined");
+    expect(headingAcronymViolations(text, [], asText)).toEqual([]);
+    expect(headingAcronymViolations(text, [], asText, { frontMatter: false }).map(finding => finding.line)).toEqual([13]);
   });
 
   test("two headings give one finding each, in document order", () => {

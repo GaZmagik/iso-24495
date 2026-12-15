@@ -333,8 +333,9 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
       ...(onNumbering === undefined ? {} : { onNumbering }),
     }));
     // The measured reading of clause 2c, for Markdown alone. It reads each
-    // heading again as a paragraph, with the same acronym reading as above.
-    appendAll(violations, headingAcronymViolations(text, acronyms, copy => acronymViolations(copy, knownAcronyms, reading)));
+    // heading again as a paragraph, with the same acronym reading as above,
+    // and reads front matter as every other rule here does.
+    appendAll(violations, headingAcronymViolations(text, acronyms, copy => acronymViolations(copy, knownAcronyms, reading), reading));
   }
   return violations;
 }

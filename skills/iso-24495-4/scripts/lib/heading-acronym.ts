@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blocksInDoubt } from "./block-doubt.ts";
 import { COMMON_WORDS } from "./lexicon.ts";
-import { headings, toLines } from "./parse.ts";
+import { headings, toLines, type Reading } from "./parse.ts";
 import type { Violation } from "./types.ts";
 
 /** The name each finding of this rule carries. */
@@ -46,6 +46,8 @@ export const MEASURED_RIGHT_IN_100 = 86;
  *     of other rules are passed over.
  * @param readAcronyms The acronym reading, with the project's acronyms and
  *     the same reading of front matter as `prose`, applied to another text.
+ * @param reading How front matter is read, the same as for `prose`. The block
+ *     guard and the headings read the text this way too.
  * @returns One finding on the line of each reported heading, in document
  *     order. Empty when none, as for a text with no heading.
  */
@@ -53,10 +55,11 @@ export function headingAcronymViolations(
   text: string,
   prose: readonly Violation[],
   readAcronyms: (text: string) => readonly Violation[],
+  reading: Reading = {},
 ): Violation[] {
-  if (blocksInDoubt(text)) return [];
+  if (blocksInDoubt(text, reading)) return [];
   const original = prose.filter(finding => finding.rule === PROSE_RULE).map(finding => ({ key: keyOf(finding.detail), line: finding.line }));
-  const result = headingAcronyms(text, original, readAcronyms);
+  const result = headingAcronyms(text, original, readAcronyms, reading);
   if (result === null) return [];
   // Split as the frozen detector split it, once for every candidate.
   const lines = text.split(/\r\n|\n|\r/);
@@ -119,8 +122,8 @@ function displayOf(detail: string): string {
 }
 
 /** Every heading, and the index of the title: the first heading when it is level 1, or -1. */
-function headingsWithTitle(text: string): { list: HeadingRow[]; title: number } {
-  const list = headings(text) as HeadingRow[];
+function headingsWithTitle(text: string, reading: Reading): { list: HeadingRow[]; title: number } {
+  const list = headings(text, reading) as HeadingRow[];
   const title = list.length > 0 && list[0]?.level === 1 ? 0 : -1;
   return { list, title };
 }
@@ -146,9 +149,10 @@ function headingAcronyms(
   text: string,
   original: readonly ProseKey[],
   readAcronyms: (text: string) => readonly Violation[],
+  reading: Reading,
 ): { hits: AcronymHit[]; list: HeadingRow[] } | null {
   const source = toLines(text);
-  const { list, title } = headingsWithTitle(text);
+  const { list, title } = headingsWithTitle(text, reading);
   const startAt = new Map<number, number>();
   list.forEach((heading, index) => {
     const first = source[heading.line - 1] ?? "";

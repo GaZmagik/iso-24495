@@ -230,6 +230,30 @@ describe("runCli", () => {
     }
   });
 
+  // By default a heading between two "---" lines at the top is a YAML comment
+  // in front matter. Read as text, it is a heading, and the heading acronym
+  // rule must read it as every other rule does.
+  test("--no-front-matter lets the heading acronym rule read a heading between two leading rules", () => {
+    const project = makeProject();
+    try {
+      const delimited = join(project, "delimiters.md");
+      writeFileSync(delimited, "---\n\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
+      const control = join(project, "control.md");
+      writeFileSync(control, "\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
+      const rows = (file: string, options: string[]): string[] => {
+        const output = capture();
+        expect(runCli(["bun", "audit-text-cli.ts", file, ...options, "--project-dir", project], output.writeOut, output.writeErr)).toBe(0);
+        return output.stdout.join("\n").split("\n").filter(line => line.includes("heading-acronym-undefined"));
+      };
+      expect(rows(delimited, [])).toEqual([]);
+      expect(rows(delimited, ["--no-front-matter"]).map(row => row.split(" | ")[1])).toEqual(["3"]);
+      expect(rows(control, ["--no-front-matter"]).map(row => row.split(" | ")[1])).toEqual(["2"]);
+      expect(rows(control, []).map(row => row.split(" | ")[1])).toEqual(["2"]);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   test("rejects malformed options before writing any output", () => {
     const project = makeProject();
     const originalDirectory = process.cwd();
