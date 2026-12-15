@@ -80,6 +80,7 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
       "It counts an acronym as explained when the text above the heading, or the heading itself, spells it out from its initials. Examples are `Cross Origin Resource Sharing (CORS)`, `CORS: Cross Origin Resource Sharing` and an earlier heading `## Cross Origin Resource Sharing`. Such text counts in code too, and the words are not checked, so `Cats Often Run Sideways (CORS)` counts.",
       "It passes over some headings that use an acronym. A heading of one word is passed over, such as `## CORS`, and so is an acronym in brackets, as in `## Origin rules (CORS)`. So are two or more acronyms, as in `## CORS and WAF setup`, and an acronym before a colon, as in `## CORS: allowed origins` or `## Fixing the error CORS: blocked`. So are an item of a list split by slashes, as in `## Origins / CORS`, and a name before the acronym, as in `## Acme CORS`. So is an acronym used only in an image or link destination, as in the badge `[![CORS](b.svg)](https://example.org)`.",
       "It was measured once on 63 warnings sampled from public READMEs and contributing guides. Of the 44 it kept, 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent. Every right warning concerned an acronym its readers would know. A project's own list in `.iso-24495-4/acronyms.json` stops an acronym being reported. No such list was set when it was measured, so how one changes the figure is unmeasured.",
+      "It gives no finding at all on a document where a heading, read as a paragraph, explains an acronym the `acronym-undefined` rule reports. So `## QZX (Quick Zone Xfer) notes` above `The QZX tool runs daily.` stops it reporting any heading in that document.",
     ],
   },
   {
@@ -654,6 +655,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Origins / CORS\n\nText.\n`, found: [], control: { from: "Origins / CORS", to: "Origins / CORS rules", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Acme CORS\n\nText.\n`, found: [], control: { from: "Acme", to: "Enable", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## [![CORS](https://example.org/b.svg)](https://example.org) Status\n\nText.\n`, found: [], control: { from: "[![CORS](https://example.org/b.svg)](https://example.org)", to: "[CORS](https://example.org)", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 8, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## QZX (Quick Zone Xfer) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: " (Quick Zone Xfer)", to: "", found: [headingAcronym("CORS")] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}${FIVE_SECTIONS}`, found: [], control: { from: "## Five\n\nText.\n", to: "## Five\n\nText.\n\n## Six\n\nText.\n", found: [NO_CONTENTS] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}> ## Quoted\n\n${FIVE_SECTIONS}`, found: [], control: { from: "> ## Quoted", to: "## Quoted", found: [NO_CONTENTS] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}- ## Listed\n\n${FIVE_SECTIONS}`, found: [], control: { from: "- ## Listed", to: "## Listed", found: [NO_CONTENTS] } },
@@ -1248,7 +1250,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
  */
 const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "1a": [4],
-  "2c": [6, 3, 2, 1, 6, 8, 0],
+  "2c": [6, 3, 2, 1, 6, 8, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
   "6a": [10, 1],
@@ -1301,7 +1303,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASU
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
-  "2c": ["a8fd8d4daee0e949", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c"],
+  "2c": ["a8fd8d4daee0e949", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "6a": ["a0eca4bb5ee78b0b", "ac7780100b062b44"],

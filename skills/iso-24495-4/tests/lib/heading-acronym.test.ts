@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auditText, isAuditedDocument } from "../../scripts/audit-corpus.ts";
 import type { Violation } from "../../scripts/lib/types.ts";
+import { blocksInDoubt } from "../../scripts/lib/block-doubt.ts";
 import { HEADING_ACRONYM_RULE, headingAcronymViolations, MEASURED_RIGHT_IN_100 } from "../../scripts/lib/heading-acronym.ts";
 
 const LIST_PATH = join(import.meta.dir, "..", "..", "scripts", "lib", "known-acronyms.list");
@@ -95,6 +96,24 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
   test("a document set aside unread gives no finding", () => {
     const text = `${OPENING}<!-- note -->\n\`\`\`\n\n## Configure CORS headers\n\nText.\n`;
     expect(fires(text)).toEqual([]);
+  });
+
+  test("a document whose heading, read as a paragraph, explains a key the prose rule reports gives no finding at all", () => {
+    const text = `${OPENING}## QZX (Quick Zone Xfer) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nText.\n`;
+    expect(keys(text)).toEqual([]);
+    expect(keys(text.replace(" (Quick Zone Xfer)", ""))).toEqual(["CORS"]);
+  });
+
+  test("a document set aside only when its front matter is read as text gives no finding either", () => {
+    // The fences sit inside a YAML block scalar. Read as front matter they are text;
+    // read as Markdown they are a code block, and the default reading is in doubt.
+    const fenced = "  ```\n  x\n  ```\n";
+    const text = `---\ntitle: Probe\nbody: |\n${fenced}---\n\n${OPENING}## Configure CORS headers\n\nText.\n`;
+    expect(blocksInDoubt(text)).toBe(true);
+    expect(blocksInDoubt(text, { frontMatter: false })).toBe(false);
+    for (const [body, count] of [[text, 0], [text.replace(fenced, ""), 1]] as const) {
+      expect(auditText(body, { markdown: true, frontMatter: false }).filter(finding => finding.rule === HEADING_ACRONYM_RULE)).toHaveLength(count);
+    }
   });
 
   test("two headings give one finding each, in document order", () => {
