@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAuditCli, selectDocuments, formatFindings, formatPlan, safeText, DISCLOSURE_VERSION, type AuditDependencies, type JevReport, type Selection } from "../../../scripts/lib/jev/audit.ts";
 import { buildRequest, MODEL, sha256 } from "../../../scripts/lib/jev/catalogue.ts";
+import { startDeclared } from "../../../scripts/lib/document-facts.ts";
 import { planDocument } from "../../../scripts/lib/jev/engine.ts";
 import { formatLocal } from "../../../scripts/lib/design-checks.ts";
 import { safePathCode } from "../../../scripts/lib/safe-text.ts";
@@ -545,7 +546,7 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   const empty = { candidates: [], findings: [] };
   const selection: Selection = {
     documents: [{ file: name, path: "p", plan: empty, refusal: REFUSAL }, { file: `${name}2`, path: "q", plan: empty }],
-    mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [`docs/${name}`],
+    mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [`docs/${name}`], declared: startDeclared(),
   };
   const plan = formatPlan(selection, true, `out  ${override}.json`);
   expect(plan).not.toContain(override);
@@ -599,7 +600,7 @@ test("a hole in the argument list is refused, and so is what follows it", async 
 test("the preview says, after its totals, that a request may be sent up to six times and charged again", () => {
   const selection: Selection = {
     documents: [{ file: "doc.md", path: "p", plan: { candidates: [], findings: [] } }],
-    mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: ["doc.md"],
+    mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: ["doc.md"], declared: startDeclared(),
   };
   const lines = formatPlan(selection).split("\n");
   const total = lines.indexOf("Total: 0 requests, 0 questions.");
@@ -612,7 +613,7 @@ test("the preview says, after its totals, that a request may be sent up to six t
 
 test("the disclosure version names the text that says a request may be sent again and charged again", () => {
   expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
-  const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [] };
+  const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
   expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model ${MODEL}, disclosure 0.8.0-r4.`);
 });
 
@@ -641,7 +642,7 @@ test("the preview names every field a real send writes to the send log, and no o
       complete: "whether execution completed",
     };
     expect(records.map(record => Object.keys(record).sort())).toEqual([Object.keys(words).sort()]);
-    const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [] };
+    const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
     const line = formatPlan(selection).split("\n").find(text => text.startsWith("A local send log records"));
     expect(line).toBe("A local send log records the disclosure version, a digest of the payloads sent, the selected paths, the timestamp and whether execution completed. It records transmission; it does not prove agreement.");
     for (const phrase of Object.values(words)) {
@@ -1301,7 +1302,7 @@ test("a preview writes the title finding with local findings in JSON", async () 
     const reportFile = join(directory, "report.json");
     expect(await runDesignCli(["bun", "cli", file, "--project-dir", directory, "--jev-preview", "--json", reportFile], () => {}, () => {}, { env: {} })).toBe(0);
     const report = JSON.parse(readFileSync(reportFile, "utf8"));
-    expect(Object.keys(report)).toEqual(["mechanical", "localFindings", "jev", "preview", "checklist"]);
+    expect(Object.keys(report)).toEqual(["mechanical", "localFindings", "jev", "preview", "declared", "checklist"]);
     expect(report.localFindings).toEqual([{ file: "doc.md", line: 1, rule: "opening-title", detail: "Add a level-1 document title. Purpose assessment is skipped without one." }]);
     expect(report.jev.results).toEqual([]);
     expect(report.jev.coverage[0].eligibleOpenings).toBe(0);

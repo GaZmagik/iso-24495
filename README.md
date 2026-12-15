@@ -124,7 +124,7 @@ A rule can only be as right as the text it reads. So the engine parses Markdown 
 - paragraphs, wherever they sit;
 - list items, which are often the longest sentences in a document;
 - quotations, including GitHub alerts such as `> [!WARNING]`;
-- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports only uses in prose, while `heading-acronym-undefined` reports an acronym that a heading uses first. Six layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports only uses in prose, while `heading-acronym-undefined` reports an acronym that a heading uses first. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
 
 The user-invoked audits also read headings to check for a title and opening prose.
 
@@ -202,6 +202,8 @@ To clear it, join the paragraphs into one paragraph on one idea, or promote the 
 It found 11 in 4 of 822 third-party Markdown files, 8 of them in one file, and none in this repository's own documents.
 Each of the 11 was read and judged a true finding.
 
+### Heading acronyms
+
 The `heading-acronym-undefined` rule reads Markdown alone. It reports an acronym that a heading of level 2 to 6 uses before the document explains it.
 It reports only an acronym on a shipped list of 1342 that public READMEs and contributing guides define or often write in capitals.
 It reports none that `acronym-undefined` already reports, so one acronym is never reported twice.
@@ -211,7 +213,34 @@ It was measured once on 63 warnings sampled from public READMEs and contributing
 Every right warning concerned an acronym its readers would know, so it misses acronyms off its list, such as `PVC` and `NFT`.
 Clause 2c's limits name what else it misses. The list is frozen measurement data, and changing it voids the figure.
 
-The existing rules cover sentence length, sentence averages, paragraph length, legalese, and heading depth. They also cover `heading-skip`, `heading-style`, `acronym-undefined`, `heading-acronym-undefined`, `doublet`, `prose-enumeration`, `link-text`, `image-alt`, `generic-alt`, `wordy-phrase`, `complex-word`, `double-negative`, `filler-opening`, `table-header`, and `provisional-label`.
+### Heading numbering and declared facts
+
+The `uncited-numbering` rule asks whether readers need to cite numbered headings when it finds no citation by number in the file.
+It needs at least two numbered headings outside lists and quotations, including a neighbouring pair such as `1.` and `2.`.
+It excludes the first level-1 heading and can check a document without a title.
+References such as `see section 2`, `the second step` and `#2-setup` count, even across a line break.
+The check searches code, comments and front matter for citations and skips contents sections, including `On this page`.
+
+If front matter, HTML, a table or a fence makes the heading reading uncertain, the report names the file and explains why it skipped the numbering check.
+The JavaScript Object Notation (JSON) report lists these files under `numberingSetAside`.
+The other checks use the ordinary audit rules for those files.
+
+The text, design and corpus audits read `.iso-24495-4/document-facts.json` under the project directory.
+Use version `1` and the file's exact report path, with forward slashes.
+
+```json
+{"version": 1, "documents": {"docs/guide.md": {"headingNumbers": "cited"}}}
+```
+
+Use `cited` when readers cite the numbers, including from outside the file.
+Use `not-cited` for advice to remove the numbers when the check would otherwise ask a question.
+The report lists each applicable declaration and counts what it changed, including when it changed nothing.
+The JSON report holds this information under `declared`.
+The pull request description check has no project declarations.
+
+### Other text checks
+
+The existing rules cover sentence length, sentence averages, paragraph length, legalese, and heading depth. They also cover `heading-skip`, `heading-style`, `acronym-undefined`, `doublet`, `prose-enumeration`, `link-text`, `image-alt`, `generic-alt`, `wordy-phrase`, `complex-word`, `double-negative`, `filler-opening`, `table-header`, and `provisional-label`.
 
 The `provisional-label` rule asks a document that cites ISO 24495-5 or its skill to say that the standard is an unpublished draft. One paragraph, list item, heading or table row that cites it must say so, and code and quoted text are skipped.
 

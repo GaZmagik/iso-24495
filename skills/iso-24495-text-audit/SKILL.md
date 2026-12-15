@@ -33,7 +33,7 @@ The conditions are broad, so some documents that only resemble them are set asid
 
 ## Markdown layout recognition
 
-Seven additional mechanical rules apply to Markdown, while `.txt` remains mechanical-only without structural checks.
+Eight additional mechanical rules apply to Markdown, while `.txt` remains mechanical-only without structural checks.
 These recognition choices are project proxies and remain unmeasured on a corpus.
 Raw HTML structure, code and comments are excluded, though the empty signpost rule counts code and any raw HTML other than a comment beneath a heading as content.
 
@@ -48,7 +48,13 @@ Front matter is excluded from prose checks, but recognised edition metadata can 
 - **Bullet paragraphs:** Report an unordered item that holds two or more paragraphs and nothing else, naming how many. An item that holds code, a quotation, a list, a table, a heading or HTML is not read, nor is one in a quotation or four or more columns in. Blank lines between items do not count, so a loose list of one-paragraph items is not reported. It reports only items it is sure of, so some go unreported.
 - **Overview label:** At six root H2 sections, require an Overview or Summary heading before the first content H2, at any heading level outside lists and quotations.
 - **Empty signpost:** Report a heading worded as a referral, such as See also, Related or Resources, with nothing beneath it. Blank lines, comments, one-line link definitions, thematic breaks and invisible text count as nothing. Any other line counts as content, so some sections that show nothing go unreported. Its section ends at the next heading at its level or above, and headings in lists and quotations are not read.
+- **Uncited numbering:** Ask whether readers need the numbers when two neighbouring headings are numbered and the file contains no reference to a heading by number. Exclude headings within lists or quotations and the first level-1 heading. If front matter, HTML, a table or a fence makes the reading uncertain, explain the abstention. The JSON report lists it under `numberingSetAside`.
 - **Adjacent alerts:** Report a GitHub alert, such as `> [!NOTE]`, that follows an alert of the same kind with only blank lines between. Alerts of different kinds, alerts in lists or quotations, and alerts with anything else between them are not reported. It reports only alerts it is sure of, so any below a `<` and some others go unreported. Ask whether the two serve one purpose before merging them.
+
+Check the declared facts before interpreting a numbering result.
+In `.iso-24495-4/document-facts.json`, a project can declare `headingNumbers` for an exact path under `documents` in a version `1` file.
+Use `cited` to suppress the question, or `not-cited` to turn it into advice to remove the numbers.
+Read each declaration and its effect in the report or its JSON `declared` property.
 
 The section count includes Contents, excludes H3 subsections and ignores headings inside lists or quotations.
 Recognised contents labels:

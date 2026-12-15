@@ -60,6 +60,10 @@ The opening extraction leaves out recognised front matter and code blocks.
 A document whose closed leading `---` block fails the calibration's front matter check stays in the local audit.
 The preview names it and queues no request for it.
 
+Read the offline mechanical findings and the local Markdown findings for each file the audit reads.
+The mechanical report includes any [heading numbering abstentions and project declarations](../../README.md#heading-numbering-and-declared-facts).
+They stay on this machine.
+
 The request includes the purpose question and its reader companion.
 The client validates the reader answer and discards it.
 The audit makes no decision on whether the opening names its primary audience.

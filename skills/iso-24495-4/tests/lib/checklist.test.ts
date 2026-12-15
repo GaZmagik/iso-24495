@@ -12,6 +12,7 @@ import type { AuditDependencies } from "../../scripts/lib/jev/audit.ts";
 import { calibrationEvidence, MODEL, type RequestKind } from "../../scripts/lib/jev/catalogue.ts";
 import { parseDecimal } from "../../scripts/lib/jev/decimal.ts";
 import { classify, planDocument, type ExactAnswers } from "../../scripts/lib/jev/engine.ts";
+import type { HeadingNumbers } from "../../scripts/lib/numbering.ts";
 
 const MODULE_PATH = join(import.meta.dir, "..", "..", "scripts", "lib", "checklist.ts");
 const SKILL_PATH = join(import.meta.dir, "..", "..", "..", "iso-24495-5", "SKILL.md");
@@ -28,15 +29,15 @@ const CLAUSES_PER_ITEM = [1, 3, 2, 1, 2, 3, 1, 4, 3, 3, 1, 3, 2, 2, 6, 3, 2, 2, 
 
 /** How many clauses are in each state today. Moving a clause from one state to another changes this. */
 const STATE_TALLY: Readonly<Record<ClauseState, number>> = {
-  "fault": 27,
+  "fault": 28,
   "advisory": 1,
-  "not-read": 28,
+  "not-read": 27,
   "needs-two-versions": 7,
   "not-checkable": 1,
 };
 
 /** How many clauses are in the fault state, each of which the option sweep reads. */
-const FAULT_CLAUSES = 27;
+const FAULT_CLAUSES = 28;
 
 /** The limit 20a and 23b share on what the comparison reads, because one check reads both. */
 const UNITS_READ_LIMIT = "It reads the sentences of paragraphs, list items, quotations, table cells and headings, the contents of code blocks, and the alternative text of Markdown images. "
@@ -100,7 +101,16 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
       "It reads a document only when it counts 6 or more level-2 headings outside any Markdown list or quotation. It can count a `##` line that shows as text, such as one inside an HTML block like `<div>`, and a heading inside an HTML `<blockquote>`.",
     ],
   },
-  { id: "4a", demand: "Headings are numbered only where a reader must cite one by its identifier.", state: "not-read", checks: [], needs: [], limits: [] },
+  {
+    id: "4a", demand: "Headings are numbered only where a reader must cite one by its identifier.", state: "fault",
+    checks: [{ rule: "uncited-numbering", kind: "offline" }], needs: ["markdown"],
+    limits: [
+      "It asks whether readers need the numbers when at least two headings outside lists and quotations start with numeric identifiers, and two are neighbours such as 1. and 2. or 2. and 2.1. It excludes the first level-1 heading and can read a document without a title. A dotted identifier counts only below a heading that opens with its parent number. The number must appear in the source without formatting, escapes or character references. Change logs and licences are exempt by file name.",
+      "It searches for number citations, including words up to ninety-nine, ranges, dotted identifiers and numbers in links or paths. For example, section 2, the second step and #2-setup can each cite heading 2. It also searches wrapped text, code, comments and front matter. It skips the counted headings and contents sections, including On this page. A number that looks like a citation can quiet the check, and the check passes over numbering above ninety-nine.",
+      "It abstains and tells you why if front matter may carry a block into the body, a fence may belong to HTML or a table, or a numbered or contents heading has an uncertain boundary. These checks can also set aside some valid heading pairs. The whole-document set-aside rules still apply.",
+      "The project can declare headingNumbers by exact path in .iso-24495-4/document-facts.json. Use cited to suppress the question or not-cited to turn it into advice to remove the numbers. The report counts any change. Only a declaration can tell the check about citations from outside the file.",
+    ],
+  },
   { id: "5a", demand: "Each chunk carries one idea.", state: "not-read", checks: [], needs: [], limits: [] },
   { id: "5b", demand: "Each chunk is separated from the next by a blank line.", state: "not-read", checks: [], needs: [], limits: [] },
   {
@@ -402,6 +412,14 @@ const HEADING_FIVE = "heading level 5 (limit 4)";
 const PROSE_RANKS = "enumeration ranks 1, 2, 3 in prose; consider a list";
 const BULLET_THREE = "Unordered bullet depth 3 (limit 2). Flatten this item.";
 const EMPTY_HEADER = "table header has an empty column name";
+/** What uncited-numbering sees in a document whose numbered headings nothing cites. */
+const NUMBERED_SEEN = "This heading and at least one other are numbered, and no reference to one of them by its number is found as written in this file, outside those headings and any contents section.";
+/** The question uncited-numbering asks when nothing is declared. */
+const NUMBERED_QUESTION = `${NUMBERED_SEEN} Must a reader cite these headings by their numbers? A project can declare the answer as headingNumbers in .iso-24495-4/document-facts.json.`;
+/** The finding uncited-numbering gives when the headings are declared not cited. */
+const NUMBERED_FAULT = `${NUMBERED_SEEN} .iso-24495-4/document-facts.json declares that readers do not cite these headings by number. Remove the numbers.`;
+/** A titled document with two numbered sections, on lines 5 and 9, that nothing cites. */
+const NUMBERED_GUIDE = "# Guide\n\nIntro.\n\n## 1. Install\n\nText.\n\n## 2. Run\n\nText.\n";
 const EMPTY_SEE_ALSO = emptySignpost("See also");
 const ADJACENT_NOTE = adjacentAlert("NOTE", 1);
 const TWO_PARAGRAPHS = bulletParagraphs(2);
@@ -471,6 +489,7 @@ const SPECIMENS: Readonly<Record<string, ClauseSpecimen>> = {
   "2c": { text: `${GUIDE_OPENING}Fit the valve.\n\n## Configure CORS headers\n\nSet the allowed origins.\n`, reasons: { "heading-acronym-undefined": [headingAcronym("CORS")] } },
   "3a": { text: SIX_SECTION_GUIDE, reasons: { "contents-list": [NO_CONTENTS] } },
   "3b": { text: `${GUIDE_OPENING}## Contents\n\n- [Wrong](#one)\n\n${SIX_SECTIONS}`, reasons: { "contents-list": [CONTENTS_WORDING] } },
+  "4a": { text: NUMBERED_GUIDE, reasons: { "uncited-numbering": [NUMBERED_QUESTION] } },
   "6a": { text: "First, open the box. Second, lift the lid. Third, read the note.\n", reasons: { "prose-enumeration": [PROSE_RANKS] } },
   "8a": { text: "- Close the valve.\n\n  Then open the vent.\n", reasons: { "bullet-paragraphs": [TWO_PARAGRAPHS] } },
   "8c": { text: "- One\n  - Two\n    - Three\n", reasons: { "bullet-depth": [BULLET_THREE] } },
@@ -582,6 +601,7 @@ interface LimitReading {
   readonly authorText?: string;
   readonly fileName?: string;
   readonly frontMatter?: boolean;
+  readonly headingNumbers?: HeadingNumbers;
   readonly answers?: Answers;
 }
 
@@ -598,6 +618,7 @@ interface Control {
   readonly authorText?: string;
   readonly fileName?: string;
   readonly frontMatter?: boolean;
+  readonly headingNumbers?: HeadingNumbers;
   readonly answers?: Answers;
   readonly found: readonly string[];
 }
@@ -726,6 +747,42 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "3b", limit: 2, check: "contents-list", text: `${GUIDE_OPENING}## Contents\n\n- [Wrong](#one)\n\n${FOUR_SECTIONS}`, found: [], control: { from: "## Four\n\nText.\n", to: "## Four\n\nText.\n\n## Five\n\nText.\n", found: [CONTENTS_WORDING] } },
   { clause: "3b", limit: 2, check: "contents-list", text: `${GUIDE_OPENING}## Contents\n\n- [Wrong](#one)\n\n${FOUR_SECTIONS}\n<div>\n## Five\n</div>\n`, found: [CONTENTS_WORDING], control: { from: "## Five", to: "Five", found: [] } },
   { clause: "3b", limit: 2, check: "contents-list", text: `${GUIDE_OPENING}[Wrong](#one), [Two](#two)\n\n${FIVE_SECTIONS}\n<blockquote>\n\n## Six\n\n</blockquote>\n`, found: [NAVIGATION_WORDING], control: { from: "<blockquote>\n\n## Six\n\n</blockquote>", to: "> ## Six", found: [] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: NUMBERED_GUIDE, found: [NUMBERED_QUESTION], control: { from: "## 2. Run", to: "## Run", found: [] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "## 1. Before\n\n# T\n\n## 2. B\n", found: [NUMBERED_QUESTION], control: { from: "## 1. Before", to: "## Before", found: [] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "## 1. A\n\n## 2. B\n", found: [NUMBERED_QUESTION], control: { from: "## 2. B", to: "## B", found: [] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## A. One\n\n## 2. Two\n", found: [], control: { from: "## A. One", to: "## 1. One", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## Step 1: One\n\n## 2. Two\n", found: [], control: { from: "Step 1:", to: "1.", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## 1. A\n\n## 2.0.0\n", found: [], control: { from: "## 2.0.0", to: "## 2. B", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## 1. A\n\n## 3. C\n", found: [], control: { from: "3. C", to: "2. C", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: NUMBERED_GUIDE, fileName: "CHANGELOG.md", found: [], control: { fileName: "guide.md", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n- ## 1. A\n\n## 2. B\n", found: [], control: { from: "- ## 1. A", to: "## 1. A", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## *1. A\n\n## 2. B\n", found: [], control: { from: "*1.", to: "1.", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 1, check: "uncited-numbering", text: "# T\n\n## 1.2 A\n\n## 1.3 B\n", found: [], control: { from: "# T\n\n", to: "# T\n\n## 1. P\n\n", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nSee step 2.\n`, found: [], control: { from: "See step 2.", to: "See it.", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: "# T\n\n## 2. A\n\n## 3. B\n\nSteps 1 to 4.\n", found: [], control: { from: "1 to 4", to: "5 to 9", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nDo step two.\n`, found: [], control: { from: "step two", to: "two", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: "# T\n\n## 2. P\n\n### 2.1 A\n\n### 2.2 B\n\nAs 2.2 says.\n", found: [], control: { from: "2.2 says", to: "it says", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nAs (2) shows.\n`, found: [], control: { from: "(2)", to: "(two)", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\n[Run](docs/02-run.md)\n`, found: [], control: { from: "02-run", to: "run", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\n\`\`\`\nsee 1\n\`\`\`\n`, found: [], control: { from: "see 1", to: "see it", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nDone in 2 minutes.\n`, found: [], control: { from: "in 2", to: "within 2", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nSee Run below.\n`, found: [NUMBERED_QUESTION], control: { from: "See Run", to: "See 2", found: [] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\n[Set up](https://a.b/docs#step-2-configure)\n`, found: [], control: { from: "step-2", to: "node-2", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nDo step **2** first.\n`, found: [], control: { from: "step **2**", to: "it", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nSee section\n2.\n`, found: [], control: { from: "section\n2.", to: "section\n\n2.", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 2, check: "uncited-numbering", text: `${NUMBERED_GUIDE}\nSee section &#50;.\n`, found: [], control: { from: "&#50;", to: "&#51;", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n<div>\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<div>\n", to: "", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n| a |\n|---|\n| b |\n1: A\n---\n\n## 2. B\n", found: [], control: { from: "| b |\n", to: "| b |\n\n", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n1: A <b>x</b>\n---\n\n## 2. B\n", found: [], control: { from: " <b>x</b>", to: "", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n> q\n<!--\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<!--", to: "-->", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n    <pre>\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<pre>", to: "pre", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n<!-- a -->\n\n## 1. A\n\n## 2. B\n", found: [NUMBERED_QUESTION], control: { from: "<!-- a -->", to: "<!-- a", found: [] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n<div>\n```\n\n```\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<div>\n```", to: "<div>\n\n```", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n## Contents\n\n- [A](#1-a)\n> # x\n\nSee 2.\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "> # x", to: "> x", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T `<pre>`\n\n<?pi\n\n</pre>\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<?pi", to: "pi", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n| a |\n|---|\n## 1. A\n## 2. B\n", found: [], control: { from: "|---|\n", to: "|---|\n\n", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 4, check: "uncited-numbering", text: NUMBERED_GUIDE, found: [NUMBERED_QUESTION], control: { headingNumbers: "cited", found: [] } },
+  { clause: "4a", limit: 4, check: "uncited-numbering", text: NUMBERED_GUIDE, headingNumbers: "not-cited", found: [NUMBERED_FAULT], control: { headingNumbers: "cited", found: [] } },
   { clause: "6a", limit: 1, check: "prose-enumeration", text: "Do this: 1. open the box, 2. lift the lid, 3. read the note.\n", found: [PROSE_RANKS], control: { from: "1. open", to: "open", found: [] } },
   { clause: "6a", limit: 1, check: "prose-enumeration", text: "Open the box, then lift the lid, then read the note.\n", found: [], control: { from: "Open the box, then lift the lid, then read", to: "First, open the box. Second, lift the lid. Third, read", found: [PROSE_RANKS] } },
   { clause: "6a", limit: 1, check: "prose-enumeration", text: "- First, open the box.\n- Second, lift the lid.\n- Third, read the note.\n", found: [], control: { from: "- First, open the box.\n- Second, lift the lid.\n- Third,", to: "First, open the box. Second, lift the lid. Third,", found: [PROSE_RANKS] } },
@@ -1253,6 +1310,7 @@ const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "2c": [6, 3, 2, 1, 6, 8, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
+  "4a": [11, 13, 10, 2],
   "6a": [10, 1],
   "8a": [4, 13, 13, 14, 4],
   "8c": [4],
@@ -1306,6 +1364,7 @@ const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "2c": ["a8fd8d4daee0e949", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
+  "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],
   "6a": ["a0eca4bb5ee78b0b", "ac7780100b062b44"],
   "8a": ["b56c1012e9ad9692", "3da900143a385002", "61c893009723ca44", "aecc1e7cc08e1676", "000ae08fa612ec69"],
   "8c": ["1e7ef38789ed8e7f"],
@@ -1338,6 +1397,7 @@ const SPECIMEN_DIGESTS: Readonly<Record<string, string>> = {
   "2c": "2e4e74fc073543e7",
   "3a": "05deb1c41fc09209",
   "3b": "2b287cac5742b449",
+  "4a": "941962d6b26fa474",
   "6a": "1fe5e2c752ffae09",
   "8a": "dfc8a23d0403eee8",
   "8c": "de544846e4fdb6fa",
@@ -1806,7 +1866,10 @@ function limitFound(reading: LimitReading): string[] {
     return [`${reading.check}:${decision.band}`, ...(decision.diagnosisGate === undefined ? [] : [decision.diagnosisGate.id])];
   }
   const text = reading.text ?? "";
-  const options = { markdown: true, ...(reading.fileName === undefined ? {} : { fileName: reading.fileName }), ...(reading.frontMatter === undefined ? {} : { frontMatter: reading.frontMatter }) };
+  const options = {
+    markdown: true, ...(reading.fileName === undefined ? {} : { fileName: reading.fileName }), ...(reading.frontMatter === undefined ? {} : { frontMatter: reading.frontMatter }),
+    ...(reading.headingNumbers === undefined ? {} : { headingNumbers: reading.headingNumbers }),
+  };
   return [...auditText(text, options), ...planDocument(text).findings].filter(finding => finding.rule === reading.check).map(finding => finding.detail);
 }
 
@@ -1820,6 +1883,7 @@ function underControl(specimen: LimitSpecimen): LimitReading {
   const text = specimen.text === undefined || control.from === undefined ? specimen.text : specimen.text.split(control.from).join(control.to ?? "");
   const fileName = control.fileName ?? specimen.fileName;
   const frontMatter = control.frontMatter ?? specimen.frontMatter;
+  const headingNumbers = control.headingNumbers ?? specimen.headingNumbers;
   const answers = control.answers ?? specimen.answers;
   const before = control.before ?? specimen.before;
   const authorText = control.authorText ?? specimen.authorText;
@@ -1830,6 +1894,7 @@ function underControl(specimen: LimitSpecimen): LimitReading {
     ...(authorText === undefined ? {} : { authorText }),
     ...(fileName === undefined ? {} : { fileName }),
     ...(frontMatter === undefined ? {} : { frontMatter }),
+    ...(headingNumbers === undefined ? {} : { headingNumbers }),
     ...(answers === undefined ? {} : { answers }),
   };
 }
@@ -2008,8 +2073,8 @@ describe("the Part 5 checklist clause registry", () => {
   });
 
   // What this sweep establishes: each of the 12 sweeps runs the audit over
-  // one folder with its option and without it. For each of the 26 fault
-  // clauses, 312 cells, it compares the two runs on that clause's own
+  // one folder with its option and without it. For each of the 28 fault
+  // clauses, 336 cells, it compares the two runs on that clause's own
   // specimen, as written and behind front matter, each as a .md file and a
   // .txt file. A cell changes when one run names a check of the clause on
   // one of those four files and the other does not, or when an offline
@@ -2247,7 +2312,7 @@ describe("the Part 5 checklist clause registry", () => {
       expect(specimen.text === undefined, `${label} reads a text or answers`).toBe(specimen.answers !== undefined);
       expect(control.from === undefined, `${label} control gives both from and to`).toBe(control.to === undefined);
       expect(control.from !== undefined || control.before !== undefined || control.authorText !== undefined || control.fileName !== undefined
-        || control.frontMatter !== undefined || control.answers !== undefined, `${label} control changes something`).toBe(true);
+        || control.frontMatter !== undefined || control.headingNumbers !== undefined || control.answers !== undefined, `${label} control changes something`).toBe(true);
       if (control.from !== undefined) expect(specimen.text?.split(control.from).length, `${label} holds the control's text once`).toBe(2);
       expect(limitFound(specimen), label).toEqual([...specimen.found]);
       expect(limitFound(underControl(specimen)), `${label} under its control`).toEqual([...control.found]);

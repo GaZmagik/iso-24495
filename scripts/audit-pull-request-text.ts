@@ -17,7 +17,8 @@ import { auditText, configHash, isAuditedDocument, projectAcronyms } from "../sk
 import { unexpectedKind } from "../skills/iso-24495-4/scripts/lib/failure.ts";
 import { blocksInDoubt, SET_ASIDE_REASON } from "../skills/iso-24495-4/scripts/lib/block-doubt.ts";
 import { drawsNothing } from "../skills/iso-24495-4/scripts/lib/safe-text.ts";
-import type { Violation } from "../skills/iso-24495-4/scripts/lib/types.ts";
+import type { Findings, Violation } from "../skills/iso-24495-4/scripts/lib/types.ts";
+import type { NumberingOutcome } from "../skills/iso-24495-4/scripts/lib/numbering.ts";
 import { formatFindings } from "../skills/iso-24495-text-audit/scripts/audit-text.ts";
 
 /** What the check needs from outside itself, so a test can stand in for each. */
@@ -30,7 +31,7 @@ export interface Dependencies {
    */
   readText: (path: string) => string;
   /** Audits text that has no front matter. `markdown` says whether the layout rules apply. */
-  audit: (text: string, fileName: string, markdown: boolean) => Violation[];
+  audit: (text: string, fileName: string, markdown: boolean, onNumbering: (outcome: NumberingOutcome) => void) => Violation[];
   /** Adds text to the end of a file. Throws when it cannot. */
   appendText: (path: string, text: string) => void;
   /** The file a GitHub runner shows as the job's summary page. Empty or absent for none. */
@@ -126,8 +127,8 @@ export function realDependencies(projectDir: string, summaryPath?: string): Depe
   return {
     inspect: (path) => lstatSync(path),
     readText: (path) => readRegularFile(path),
-    audit: (text, fileName, markdown) =>
-      auditText(text, { knownAcronyms: projectAcronyms(projectDir), fileName, frontMatter: false, markdown }),
+    audit: (text, fileName, markdown, onNumbering) =>
+      auditText(text, { knownAcronyms: projectAcronyms(projectDir), fileName, frontMatter: false, markdown, onNumbering }),
     appendText: (path, text) => appendFileSync(path, text),
     summaryPath,
   };
@@ -286,20 +287,24 @@ function verdict(path: string, text: string, dependencies: Dependencies): { exit
       parts: [`The description was ${SET_ASIDE_REASON}. The description was not checked, and this does not block the pull request.`],
     };
   }
+  const findings: Findings & { skipped: string[] } = { configHash: configHash(), files: {}, totals: {}, skipped: [] };
   let violations: Violation[];
   try {
-    violations = dependencies.audit(text, path, /\.(?:md|markdown)$/i.test(path));
+    violations = dependencies.audit(text, path, /\.(?:md|markdown)$/i.test(path), outcome => {
+      if (outcome.kind === "abstention") findings.numberingSetAside = [{ path, reason: outcome.reason }];
+    });
   } catch (error) {
     return {
       exit: 3,
       parts: [`The audit did not run to completion: it was stopped by ${unexpectedKind(error)}. The description was not checked.`],
     };
   }
-  const totals: Record<string, number> = {};
+  findings.files[path] = { violations };
+  const { totals } = findings;
   for (const violation of violations) {
     totals[violation.rule] = (totals[violation.rule] ?? 0) + 1;
   }
-  const table = formatFindings({ configHash: configHash(), files: { [path]: { violations } }, totals, skipped: [] });
+  const table = formatFindings(findings);
   return {
     exit: 0,
     parts: [
