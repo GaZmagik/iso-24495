@@ -50,6 +50,30 @@ function withHeading(heading: string): string {
   return `${OPENING}## ${heading}\n\nSet the allowed origins in the settings file.\n`;
 }
 
+/** Where a heading sits under the title and a sentence, and the lines the rule reports. */
+const PLACEMENTS: ReadonlyArray<readonly [string, string, readonly number[]]> = [
+  ["# heading at the top level", "## Configure CORS headers\n", [5]],
+  ["underlined heading at the top level", "Configure CORS headers\n---\n", [5]],
+  ["underlined, continuing a list item", "- Intro\n\n  Configure CORS headers\n  ---\n", [7]],
+  ["underlined, continuing a nested list item", "- Intro\n\n  - Sub\n\n    Configure CORS headers\n    ---\n", [9]],
+  ["# heading continuing a list item, two spaces in", "- Intro\n\n  ## Configure CORS headers\n", [7]],
+  ["# heading continuing an ordered item, three spaces in", "1. Intro\n\n   ## Configure CORS headers\n", [7]],
+  ["# heading continuing a nested item, four spaces in", "- Intro\n\n  - Sub\n\n    ## Configure CORS headers\n", []],
+  ["# heading on a list marker's line", "- ## Configure CORS headers\n", []],
+  ["underlined heading on a list marker's line", "- Configure CORS headers\n  ---\n", []],
+  ["# heading in a quotation", "> ## Configure CORS headers\n", []],
+  ["# heading further down a quotation", "> Intro\n>\n> ## Configure CORS headers\n", []],
+  ["underlined heading further down a quotation", "> Intro\n>\n> Configure CORS headers\n> ---\n", []],
+  ["underlined heading in a quotation two spaces in", "- Intro\n\n  > Configure CORS headers\n  > ---\n", []],
+  ["underlined heading in a quotation four spaces in", "- Intro\n\n  - Sub\n\n    > Configure CORS headers\n    > ---\n", [9]],
+  ["# heading in a quotation four spaces in", "- Intro\n\n  - Sub\n\n    > ## Configure CORS headers\n", []],
+  ["underlined heading on a list marker's line four spaces in", "- Intro\n\n  - Sub\n\n    - Configure CORS headers\n      ---\n", [9]],
+  ["underlined heading on a numbered marker's line four spaces in", "- Intro\n\n  - Sub\n\n    1. Configure CORS headers\n       ---\n", [9]],
+  ["# heading after a second level-1 heading", "# Other guide\n\n## Configure CORS headers\n", [7]],
+  ["underlined heading in a quotation three spaces in", "1. Intro\n\n   > Configure CORS headers\n   > ---\n", []],
+  ["underlined heading on a list marker's line three spaces in", "1. Intro\n\n   - Configure CORS headers\n     ---\n", []],
+];
+
 describe("the heading acronym rule reports an acronym a heading uses before the document explains it", () => {
   test("a listed acronym in a level-2 heading is reported on the heading's line, with the measured figure and the names sentence", () => {
     expect(fires(withHeading("Configure CORS headers"))).toEqual([{ line: 5, detail: detailFor("CORS") }]);
@@ -69,7 +93,7 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(auditText(text).filter(finding => finding.rule === HEADING_ACRONYM_RULE)).toEqual([]);
   });
 
-  test("levels 2 to 6 are read, and a level-1 heading is not", () => {
+  test("a heading of level 2 to 6 can be reported, and a level-1 heading cannot", () => {
     for (const marks of ["##", "###", "####", "#####", "######"]) {
       expect(keys(`${OPENING}${marks} Configure CORS headers\n\nText.\n`)).toEqual(["CORS"]);
     }
@@ -77,34 +101,42 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys("# Configure CORS headers\n\nText.\n")).toEqual([]);
   });
 
-  test("a heading underlined with dashes is read as level 2, and one whose first line opens a list item or quotation is not read", () => {
+  test("a heading underlined with dashes is read as level 2, and a quotation or list marker at the start of a heading's first line stops it", () => {
     expect(keys(`${OPENING}Configure CORS headers\n----------------------\n\nText.\n`)).toEqual(["CORS"]);
     expect(keys(`${OPENING}> ## Configure CORS headers\n\nText.\n`)).toEqual([]);
     expect(keys(`${OPENING}- ## Configure CORS headers\n\nText.\n`)).toEqual([]);
   });
 
-  // The measured rule places a heading by its first raw line alone, as the
-  // frozen detector does: a quotation or list marker there refuses it, and a
-  // "#" heading must start within three spaces. A heading that continues a
-  // list item has no marker on its own line, so it can be reported, though
-  // CommonMark puts it inside the item. A change here changes the measured rule.
-  test("a heading is placed by its first line alone, so one continuing a list item can be reported", () => {
-    const cases: ReadonlyArray<readonly [string, string, readonly number[]]> = [
-      ["at the top level", "## Configure CORS headers\n", [5]],
-      ["underlined, continuing a list item", "- Intro\n\n  Configure CORS headers\n  ----------------------\n", [7]],
-      ["underlined, continuing a nested list item", "- Intro\n\n  - Sub\n\n    Configure CORS headers\n    ---\n", [9]],
-      ["# heading, continuing a list item", "- Intro\n\n  ## Configure CORS headers\n", [7]],
-      ["# heading, continuing an ordered item", "1. Intro\n\n   ## Configure CORS headers\n", [7]],
-      ["# heading, continuing a nested item four spaces in", "- Intro\n\n  - Sub\n\n    ## Configure CORS headers\n", []],
-      ["# heading on the list marker's line", "- ## Configure CORS headers\n", []],
-      ["underlined heading on the list marker's line", "- Configure CORS headers\n  ---\n", []],
-      ["# heading in a quotation", "> ## Configure CORS headers\n", []],
-      ["# heading further down a quotation", "> Intro\n>\n> ## Configure CORS headers\n", []],
-      ["underlined heading further down a quotation", "> Intro\n>\n> Configure CORS headers\n> ---\n", []],
-    ];
-    for (const [name, body, lines] of cases) {
+  // The measured rule judges a heading by its first source line alone, as the
+  // frozen detector does, and not by the container CommonMark puts it in. A
+  // "#" heading counts when its "#" marks start within three spaces. An
+  // underlined heading counts unless a quotation or list marker starts within
+  // three spaces, so one whose marker sits four spaces in is reported. These
+  // are the 17 specimens of the round 2 review, plus three controls; the
+  // frozen detector gives the same lines for all 20. A change here changes
+  // the measured rule.
+  test("a heading counts by the patterns on its first source line, not by the container it sits in", () => {
+    for (const [name, body, lines] of PLACEMENTS) {
       const text = `# Guide\n\nUse this guide.\n\n${body}\nSet the allowed origins.\n`;
       expect(fires(text).map(finding => finding.line), name).toEqual([...lines]);
+    }
+  });
+
+  // Only a heading can receive a finding, but every line above it is read
+  // as evidence: the title, any other level-1 heading, and a heading whose
+  // first line stops it all count as an explanation of the key.
+  test("a heading that cannot be reported still explains a key for a heading below it", () => {
+    const below = "## Configure CORS headers\n\nText.\n";
+    const above = [
+      (words: string) => `# ${words}\n\nThis guide sets up the service.\n\n${below}`,
+      (words: string) => `${OPENING}# ${words}\n\nText.\n\n${below}`,
+      (words: string) => `${OPENING}> ## ${words}\n\nText.\n\n${below}`,
+      (words: string) => `${OPENING}- ## ${words}\n\nText.\n\n${below}`,
+      (words: string) => `${OPENING}- Intro\n\n  - Sub\n\n    ## ${words}\n\nText.\n\n${below}`,
+    ];
+    for (const make of above) {
+      expect(keys(make("Cross Origin Resource Sharing")), make("")).toEqual([]);
+      expect(keys(make("Cross Origin Resource Functions")), make("")).toEqual(["CORS"]);
     }
   });
 
@@ -387,9 +419,55 @@ describe("the rule's own entry point", () => {
     expect(headingAcronymViolations(text, proseReading(text), proseReading)).toEqual([{ rule: HEADING_ACRONYM_RULE, line: 5, detail: detailFor("CORS") }]);
     expect(headingAcronymViolations(text, [{ rule: "acronym-undefined", line: 7, detail: "define acronym \"CORS\" on first use" }], proseReading)).toEqual([]);
   });
+
+  test("a prose finding that quotes no key drops the document, since no copy can hold an empty key", () => {
+    const text = withHeading("Configure CORS headers");
+    expect(headingAcronymViolations(text, [{ rule: "acronym-undefined", line: 1, detail: "an acronym is not defined" }], proseReading)).toEqual([]);
+  });
+
+  test("a heading with no Latin word is refused as one word, even when a reading reports a key there", () => {
+    expect(headingAcronymViolations(`${OPENING}## 123456\n\nText.\n`, [], reportOn("123456")).map(finding => finding.line)).toEqual([]);
+    expect(headingAcronymViolations(`${OPENING}## Configure 123456 headers\n\nText.\n`, [], reportOn("Configure 123456 headers")).map(finding => finding.line)).toEqual([5]);
+  });
+});
+
+describe("each way a refusal can pass a heading by is reported", () => {
+  test("brackets above the heading that hold no Latin word explain nothing", () => {
+    expect(fires(`${OPENING}Call init() first.\n\n## Configure CORS headers\n\nText.\n`).map(finding => finding.line)).toEqual([7]);
+  });
+
+  test("gate 9 passes a heading whose first word comes after a letter of another script", () => {
+    expect(keys(withHeading("\u4e2d\u6587 Configure CORS headers"))).toEqual(["CORS"]);
+  });
+
+  test("gate 13 passes a heading whose dash has nothing on one side, or no Latin word before it", () => {
+    expect(keys(withHeading("<i></i> - CORS setup"))).toEqual(["CORS"]);
+    expect(keys(withHeading("CORS rules - <i></i>"))).toEqual(["CORS"]);
+    expect(keys(withHeading("1 - CORS setup"))).toEqual(["CORS"]);
+  });
+
+  test("gate 13 passes over a heading of the same level with no dash", () => {
+    expect(keys(`${OPENING}## CORS rules - Plugin\n\nText.\n\n## Folder rules\n\nText.\n`)).toEqual(["CORS"]);
+  });
+
+  test("gate 14 passes a two-word heading that opens in lower case", () => {
+    expect(keys(withHeading("enable CORS"))).toEqual(["CORS"]);
+  });
+
+  test("gate 21 passes an underlined heading whose key is on its second line", () => {
+    expect(fires(`${OPENING}Configure the\nCORS headers\n------------\n\nText.\n`).map(finding => finding.line)).toEqual([5]);
+  });
 });
 
 /** The acronym-undefined findings for a text whose front matter is read as text. */
 function proseAsText(text: string): Violation[] {
   return auditText(text, { frontMatter: false }).filter(finding => finding.rule === "acronym-undefined");
+}
+
+/** A reading that reports CORS on the line of the copy that is exactly the text given. */
+function reportOn(line: string): (text: string) => Violation[] {
+  return text => {
+    const at = text.split("\n").indexOf(line);
+    return at === -1 ? [] : [{ rule: "acronym-undefined", line: at + 1, detail: "define acronym \"CORS\" on first use" }];
+  };
 }

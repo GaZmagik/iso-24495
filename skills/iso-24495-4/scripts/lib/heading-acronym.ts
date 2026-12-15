@@ -30,11 +30,19 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * report.
  *
  * It ports the frozen measurement detector, version 4, without change to
- * what it decides. Each heading of level 2 to 6 whose first raw line holds
- * no quotation or list marker is read again as a paragraph by the acronym
- * reading, in a copy of the text. A heading that continues a list item has no
- * marker on that line, so it is read too. A key that reading reports in a heading is a candidate. A
- * candidate is refused when the prose findings name its key anywhere, when
+ * what it decides. Only a heading of level 2 to 6 can receive a finding.
+ * Which headings are read again is judged by each one's first source line
+ * alone, as `firstLineIsRead` sets out, and not by the container it sits in:
+ * a "#" heading whose marks start within three spaces, and an underlined
+ * heading unless a quotation or list marker starts within three spaces. So a
+ * heading that continues a list item, or sits four spaces into a nested list,
+ * can be reported. Each heading read again is read as a paragraph by the
+ * acronym reading, in a copy of the text, and a key that reading reports in
+ * a heading is a candidate. Every line above a heading, the title and the
+ * headings not read again included, counts as evidence that a key is
+ * explained.
+ *
+ * A candidate is refused when the prose findings name its key anywhere, when
  * the heading is one word, holds the key in brackets or holds two or more
  * acronyms, when the key has 5 or more letters, or when one of the gates
  * below refuses it. It is also refused when the key is not on the shipped
@@ -125,7 +133,7 @@ function displayOf(detail: string): string {
 /** Every heading, and the index of the title: the first heading when it is level 1, or -1. */
 function headingsWithTitle(text: string, reading: Reading): { list: HeadingRow[]; title: number } {
   const list = headings(text, reading) as HeadingRow[];
-  const title = list.length > 0 && list[0]?.level === 1 ? 0 : -1;
+  const title = list[0]?.level === 1 ? 0 : -1;
   return { list, title };
 }
 
@@ -137,13 +145,29 @@ function asParagraph(text: string): string {
   return paragraph;
 }
 
-const ATX_TOP = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+/** A "#" heading's first source line: its "#" marks within three leading spaces. */
+const HASH_HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+/** A quotation or list marker within three leading spaces, which stops an underlined heading. */
+const MARKER_WITHIN_THREE_SPACES = /^ {0,3}(?:>|[-+*]\s|\d{1,9}[.)]\s)/;
+
+/**
+ * Whether the frozen detector reads a heading again, judged by its first
+ * source line alone. A "#" heading is read when its "#" marks start within
+ * three spaces, so one after a quotation or list marker is not read, nor one
+ * indented by four or more spaces inside a list item. An underlined heading is
+ * read unless a quotation or list marker starts within three spaces, so one
+ * whose marker sits four or more spaces in, as inside a nested list, is read.
+ */
+function firstLineIsRead(heading: HeadingRow, first: string): boolean {
+  return heading.setext ? !MARKER_WITHIN_THREE_SPACES.test(first) : HASH_HEADING_LINE.test(first);
+}
 
 /**
  * The candidates: each key the acronym reading reports in a heading read
- * as a paragraph, in a copy of the text. A heading is read when its first raw
- * line opens no quotation or list item and, for a "#" heading, starts within
- * three spaces.
+ * as a paragraph, in a copy of the text. Only a heading `firstLineIsRead`
+ * accepts is read again; every other line, the title and skipped headings
+ * included, is copied as it is and so still counts as evidence.
  *
  * @returns The candidates and every heading, or null when a key the prose
  *     findings name is missing from the copy, so the document is dropped.
@@ -156,37 +180,35 @@ function headingAcronyms(
 ): { hits: AcronymHit[]; list: HeadingRow[] } | null {
   const source = toLines(text);
   const { list, title } = headingsWithTitle(text, reading);
-  const startAt = new Map<number, number>();
+  const startAt = new Map<number, { heading: HeadingRow; index: number }>();
   list.forEach((heading, index) => {
+    // Never undefined: the parser numbers each heading by a line of this same split.
     const first = source[heading.line - 1] ?? "";
-    const topLevel = heading.setext ? !/^ {0,3}(?:>|[-+*]\s|\d{1,9}[.)]\s)/.test(first) : ATX_TOP.test(first);
-    if (topLevel) startAt.set(heading.line, index);
+    if (firstLineIsRead(heading, first)) startAt.set(heading.line, { heading, index });
   });
   const copy: string[] = [];
-  const copyToHeading = new Map<number, number>();
+  const copyToHeading = new Map<number, { heading: HeadingRow; index: number }>();
   for (let i = 0; i < source.length; i++) {
-    const index = startAt.get(i + 1);
-    if (index === undefined) {
+    const entry = startAt.get(i + 1);
+    if (entry === undefined) {
+      // Never undefined: i stays below the split's length.
       copy.push(source[i] ?? "");
       continue;
     }
-    const heading = list[index];
-    if (heading === undefined) continue;
     copy.push("");
-    copy.push(asParagraph(heading.text));
-    copyToHeading.set(copy.length, index);
+    copy.push(asParagraph(entry.heading.text));
+    copyToHeading.set(copy.length, entry);
     copy.push("");
-    if (heading.setext) i += heading.lines;
+    if (entry.heading.setext) i += entry.heading.lines;
   }
   const copied = readAcronyms(copy.join("\n")).filter(finding => finding.rule === PROSE_RULE);
   const copiedKeys = new Set(copied.map(finding => keyOf(finding.detail)));
   if (original.some(entry => !copiedKeys.has(entry.key))) return null;
   const hits: AcronymHit[] = [];
   for (const finding of copied) {
-    const index = copyToHeading.get(finding.line);
-    if (index === undefined || index === title) continue;
-    const heading = list[index];
-    if (heading === undefined) continue;
+    const entry = copyToHeading.get(finding.line);
+    if (entry === undefined || entry.index === title) continue;
+    const heading = entry.heading;
     hits.push({ key: keyOf(finding.detail), display: displayOf(finding.detail), headingLine: heading.line, headingText: heading.text, level: heading.level });
   }
   return { hits, list };
@@ -221,7 +243,7 @@ function isFire(hit: AcronymHit, original: readonly ProseKey[], lines: readonly 
   if (hit.level < 2 || hit.level > 6) return false;
   if (EVERYDAY_ADDITIONS.has(key)) return false;
   if (original.some(entry => entry.key === key)) return false;
-  if ((head.match(/[A-Za-z][A-Za-z-]*/g) ?? []).length < 2) return false;
+  if (headingWordsOf(head).length < 2) return false;
   if (new RegExp("\\(\\s*['\"\\u201c\\u2018]?\\s*" + escapeRe(key) + "\\b").test(head)) return false;
   const distinct = new Set([...head.matchAll(ACRONYM_SHAPE)].map(match => match[0]).filter(token => !SHIPPED_ALLOWLIST.has(token)));
   if (distinct.size > 1) return false;
@@ -251,6 +273,11 @@ function initialsOf(words: readonly string[], keepSmall: boolean): string {
 /** The runs of Latin letters in a text. */
 function wordsOf(text: string): string[] {
   return text.match(/[A-Za-z]+/g) ?? [];
+}
+
+/** The words of a heading as the one-word refusal and gates 11 and 14 count them: Latin letters, with a hyphen kept inside a word. Empty when it has none. */
+function headingWordsOf(head: string): string[] {
+  return head.match(/[A-Za-z][A-Za-z-]*/g) ?? [];
 }
 
 /** The words of a text, where a hyphen splits a word in two. */
@@ -295,8 +322,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   const upto = Math.min(headingLine, lines.length);
   const bracketKey = new RegExp("\\(\\s*['\"\\u201c\\u2018]?\\s*" + escapeRe(key) + "\\s*['\"\\u201d\\u2019]?\\s*\\)", "g");
   const keyBracket = new RegExp("\\b" + escapeRe(key) + "\\b([^()\\n]{0,24})\\(([^)]{1,120})\\)", "g");
-  for (let i = 0; i < upto; i++) {
-    const line = lines[i] ?? "";
+  for (const line of lines.slice(0, upto)) {
     bracketKey.lastIndex = 0;
     for (let match = bracketKey.exec(line); match !== null; match = bracketKey.exec(line)) {
       const before = wordsOf(line.slice(0, match.index));
@@ -306,6 +332,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
     }
     keyBracket.lastIndex = 0;
     for (let match = keyBracket.exec(line); match !== null; match = keyBracket.exec(line)) {
+      // Never undefined: both groups take part in every match, empty at least.
       if (wordsOf(match[1] ?? "").length > 2) continue;
       const inside = wordsOf(match[2] ?? "");
       if (initialsOf(inside, true) === key) return true;
@@ -317,11 +344,14 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   const joined = lines.slice(0, upto).join(" ").replace(/\s+/g, " ");
   const spanRe = /\(([^)]{0,160})\)/g;
   for (let match = spanRe.exec(joined); match !== null; match = spanRe.exec(joined)) {
+    // Never undefined: the group takes part in every match, empty at least.
     const insideWords = hyphenWordsOf(match[1] ?? "");
     const at = insideWords.findIndex(word => word.toUpperCase() === key);
     if (at === -1) continue;
+    // The frozen detector also tried the last key.length + 2 words here. That
+    // run is one of those anySequenceSpells tries, or too short to spell the
+    // key, so it is left out.
     if (anySequenceSpells(insideWords.slice(0, at), key)) return true;
-    if (sequenceSpells(insideWords.slice(0, at).slice(-(key.length + 2)), key)) return true;
     const before = hyphenWordsOf(joined.slice(Math.max(0, match.index - 200), match.index));
     if (sequenceSpells(before.slice(-key.length), key)) return true;
     const nonSmall = before.filter(word => !SMALL_WORDS.has(word.toLowerCase()));
@@ -345,6 +375,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   }
   keyBracket.lastIndex = 0;
   for (let match = keyBracket.exec(joined); match !== null; match = keyBracket.exec(joined)) {
+    // Never undefined: both groups take part in every match, empty at least.
     if (wordsOf(match[1] ?? "").length > 2) continue;
     if (sequenceSpells(hyphenWordsOf(match[2] ?? ""), key)) return true;
   }
@@ -369,6 +400,8 @@ function gateHeadingSelfExpansion(head: string, key: string): boolean {
 /** Gate 9: the key opens the heading as a label, before a colon, semicolon, bar, comma, spaced dash or spaced slash. */
 function gatePrefixLabel(head: string, key: string): boolean {
   const match = /^[^\p{L}]*?([A-Za-z]+(?:\.[A-Za-z]\.?)*)/u.exec(head);
+  // No match when a letter of another script comes before the first Latin
+  // word. The group is never undefined when there is a match.
   if (!match || (match[1] ?? "").replaceAll(".", "").toUpperCase() !== key) return false;
   const rest = head.slice(match[0].length);
   return /^\s*[:;|,\uFF1A\uFF1B]/.test(rest) || /^\s+[-\u2013\u2014]\s/.test(rest) || /^\s*\/\s/.test(rest);
@@ -386,7 +419,8 @@ function gateSlashItem(head: string, key: string): boolean {
 /** Gate 11: the key is an auxiliary verb in capitals between two lower-case words. */
 function gateAuxiliaryMedial(head: string, key: string): boolean {
   if (!AUXILIARY_VERBS.has(key)) return false;
-  const words = head.match(/[A-Za-z][A-Za-z-]*/g) ?? [];
+  const words = headingWordsOf(head);
+  // Never undefined: i - 1 and i + 1 stay inside the words.
   for (let i = 1; i + 1 < words.length; i++) {
     if (words[i] === key && /^[a-z][a-z-]*$/.test(words[i - 1] ?? "") && /^[a-z][a-z-]*$/.test(words[i + 1] ?? "")) return true;
   }
@@ -419,9 +453,10 @@ function gateDirectoryTemplate(list: readonly HeadingRow[], hit: AcronymHit): bo
 
 /** Gate 14: the heading is two words, a capitalised word that is not a common word and then the key. */
 function gateTwoWordNamePhrase(head: string, key: string): boolean {
-  const words = head.match(/[A-Za-z][A-Za-z-]*/g) ?? [];
+  const words = headingWordsOf(head);
   if (words.length !== 2) return false;
   if (words[1] !== key) return false;
+  // Never undefined: there are two words.
   const first = words[0] ?? "";
   return /^[A-Z][a-z]{2,}$/.test(first) && !COMMON_WORDS.has(first.toLowerCase());
 }
@@ -435,6 +470,7 @@ function gateNonLatinGloss(lines: readonly string[], key: string, headingLine: n
   const before = lines.slice(0, headingLine).join("\n");
   const glossed = new RegExp("(\\p{L})\\s*[(\\uFF08]\\s*" + escapeRe(key) + "(?![A-Za-z])", "gu");
   for (const match of before.matchAll(glossed)) {
+    // Never undefined: the group takes part in every match.
     if (!/[A-Za-z]/.test(match[1] ?? "")) return true;
   }
   return false;
@@ -454,6 +490,8 @@ function gateKeyColonMid(head: string, key: string): boolean {
  * alternative text, a link destination or an HTML tag, as in a badge row.
  */
 function gateMarkupOnly(lines: readonly string[], key: string, headingLine: number): boolean {
+  // Never undefined: the parser numbers the heading by a line of the same
+  // text, and dropping a byte order mark keeps the count of lines.
   const raw = lines[headingLine - 1] ?? "";
   const use = new RegExp("(?<![A-Za-z])" + escapeRe(key) + "(?![A-Za-z])");
   const visible = raw.replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\]\([^)]*\)/g, "]").replace(/<[^>]*>/g, " ");
