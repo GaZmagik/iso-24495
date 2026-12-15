@@ -257,12 +257,15 @@ function sourceFrom(source: string, expanded: string, content: string): string {
  * block scalar once closed the block early and hid the whole document body.
  * Jekyll closes with "..." as well as "---".
  *
+ * A renderer without front matter reads these lines as Markdown, and what
+ * that reading leaves open at the closing delimiter can reach the body.
+ * `frontMatterCarriesBlock` names those documents, and they are set aside.
+ *
  * @param lines The document as `toLines` returns it.
  * @returns The indexes of the opening and closing delimiter lines, counted
  *     from 0, so `start` is always 0. Null when the first line is not "---",
- *     when nothing closes the block, when a line inside it does not look
- *     like YAML, or when a fence inside it is still open at the closing
- *     delimiter, as `frontMatterLeavesFenceOpen` reads it.
+ *     when nothing closes the block, or when a line inside it does not look
+ *     like YAML.
  */
 export function frontMatterRange(lines: readonly string[]): { start: number; end: number } | null {
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) return null;
@@ -280,65 +283,98 @@ export function frontMatterRange(lines: readonly string[]): { start: number; end
     || /^- /.test(line.trim())
     // A key may be quoted, and it may be written in any language.
     || /^(?:['"][^'"]*['"]|[^:\s]+)[ \t]*:( |$)/.test(line));
-  // CommonMark has no front matter, so a fence a block scalar holds, such
-  // as an example under "note: |", opens a code block there. Setting the
-  // block aside as metadata lost that fence, and the headings after it
-  // were then read as headings though a renderer shows them as code. So a
-  // block that leaves a fence open is not front matter here either, and
-  // its lines are read as the document they are.
-  return yaml && !frontMatterLeavesFenceOpen(lines, closing) ? { start: 0, end: closing } : null;
+  return yaml ? { start: 0, end: closing } : null;
 }
 
-/** A raw HTML element's end tag as CommonMark ends its block: any of the four, written exactly. */
+/**
+ * The HTML block a line opens, as CommonMark 0.31.2 opens one, of its seven
+ * kinds in its order. `raw` is the first kind, `<pre>`, `<script>`,
+ * `<style>` or `<textarea>`, which runs to the first line holding any of the
+ * four end tags. `closed` is the second to fifth, a comment, processing
+ * instruction, declaration or CDATA section, which runs to the first line
+ * holding `until`, the opening line among them. `generic` is the sixth and
+ * seventh, which run to the next blank line.
+ */
+export type HtmlBlockStart = { kind: "raw" } | { kind: "closed"; until: string } | { kind: "generic" };
+
+// White space here is CommonMark's: a space, tab, line ending, line
+// tabulation or form feed. commonmark.js writes "\s", which also takes a
+// no-break space, and Bun's renderer and the specification do not.
+/** The first kind's opening, read after the indentation. */
+const HTML_BLOCK_RAW = /^<(?:script|pre|textarea|style)(?:[ \t\n\v\f\r]|>|$)/i;
+/** The sixth kind's opening: a start or end tag of a block-level element, by CommonMark's own list. */
+const HTML_BLOCK_ELEMENT = /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[123456]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|search|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\n\v\f\r]|\/?>|$)/i;
+/** White space in a tag, as `HTML_BLOCK_RAW` reads it. */
+const HTML_SPACE = "[ \\t\\n\\v\\f\\r]";
+/** An attribute as CommonMark writes one: a name, then perhaps a value. */
+const HTML_ATTRIBUTE = `(?:${HTML_SPACE}+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:${HTML_SPACE}*=${HTML_SPACE}*(?:[^"'=<>\`\\x00-\\x20]+|'[^']*'|"[^"]*"))?)`;
+/** The seventh kind's opening: one complete start or end tag of any element, alone on its line. */
+const HTML_BLOCK_COMPLETE_TAG = new RegExp(`^(?:<[A-Za-z][A-Za-z0-9-]*${HTML_ATTRIBUTE}*${HTML_SPACE}*/?>|</[A-Za-z][A-Za-z0-9-]*${HTML_SPACE}*>)${HTML_SPACE}*$`, "i");
+/** The end of the first kind of HTML block: any of its four end tags, written exactly. */
 const RAW_HTML_END = /<\/(?:pre|script|style|textarea)>/i;
 
 /**
- * A start or end tag of one of CommonMark's block-level elements, opening a
- * generic HTML block: the name, then white space, `>`, `/>` or the end of
- * the line. The block runs to the next blank line.
- */
-const GENERIC_HTML_OPEN = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|main|menu|nav|noframes|ol|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[ \t>]|$|\/>)/i;
-/**
- * A complete tag alone on its line, which opens the same kind of block where
- * no paragraph is open. Group 1 or 2 is the tag's name.
- */
-const COMPLETE_TAG_LINE = /^ {0,3}(?:<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>|<([A-Za-z][A-Za-z0-9-]*)(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>)[ \t]*$/;
-
-/**
- * Whether a line opens a generic HTML block, as CommonMark has it. A
- * block-level tag may interrupt a paragraph, and a complete tag of any other
- * element may not, a raw element apart: `<pre>` and its kin open the raw
- * block the caller already reads, to their end tag and not to a blank line.
+ * The HTML block a line opens, as CommonMark 0.31.2 reads it, or null when
+ * it opens none. Only the seventh kind needs to know what stands above: it
+ * cannot interrupt a paragraph.
  *
- * @param midParagraph Whether a paragraph is open where the line stands.
+ * @param line One line with its tabs expanded and its containers taken off.
+ * @param paragraphOpen Whether a paragraph is open above the line, a run of
+ *     link reference definitions among them, as CommonMark holds those in a
+ *     paragraph until it ends.
  */
-function genericHtmlStarts(line: string, midParagraph: boolean): boolean {
-  if (GENERIC_HTML_OPEN.test(line)) return true;
-  if (midParagraph) return false;
-  const [, closedName, openName] = COMPLETE_TAG_LINE.exec(line) ?? [];
-  const name = (closedName ?? openName)?.toLowerCase();
-  return name !== undefined && name !== "pre" && name !== "script" && name !== "style" && name !== "textarea";
+export function htmlBlockStart(line: string, paragraphOpen: boolean): HtmlBlockStart | null {
+  if (indentOf(line) >= 4) return null;
+  const text = line.replace(/^ +/, "");
+  if (HTML_BLOCK_RAW.test(text)) return { kind: "raw" };
+  const until = commonMarkHtmlEnd(text);
+  if (until !== null) return { kind: "closed", until };
+  if (HTML_BLOCK_ELEMENT.test(text)) return { kind: "generic" };
+  return !paragraphOpen && HTML_BLOCK_COMPLETE_TAG.test(text) ? { kind: "generic" } : null;
 }
 
 /**
- * Whether the lines of a front matter block leave a fenced code block
- * open, read as CommonMark reads them: a fence pairs by its character and
- * length, a backtick fence's wording holds no backtick, and a fence line
- * inside an HTML block pairs nothing, a generic block such as the one a
- * `<div>` opens to the next blank line among them.
+ * Whether an HTML block that opens on a line, as `htmlBlockStart` names it,
+ * also ends there. A generic block never does: it runs to a blank line.
  */
-function frontMatterLeavesFenceOpen(lines: readonly string[], closing: number): boolean {
-  let fence: { char: string; length: number } | null = null;
-  let html: string | "raw" | null = null;
-  let generic = false;
-  // Whether a paragraph is open, as CommonMark reads these lines as a
-  // document. It decides only whether a complete tag of another element
-  // opens a generic block, as `genericHtmlStarts` has it.
+function htmlBlockEndsOnItsLine(start: HtmlBlockStart, line: string): boolean {
+  if (start.kind === "raw") return RAW_HTML_END.test(line);
+  return start.kind === "closed" && line.includes(start.until);
+}
+
+/**
+ * Whether a front matter block, read as the Markdown a renderer without front
+ * matter makes of it, leaves something open at its closing delimiter that
+ * reaches the lines below. This parser sets the block aside as metadata and
+ * starts the body afresh, so the two readings of the body then differ:
+ *
+ * - a fence still open runs on into the body as code;
+ * - an HTML block still open takes the delimiter, and a generic one also
+ *   takes each body line down to the next blank;
+ * - a paragraph still open under a "..." delimiter, which underlines
+ *   nothing, carries on into the body's first lines, and changes a block
+ *   there, as `carriedParagraphChanges` reads it.
+ *
+ * A quotation or list item holds blocks of its own, which this reading does
+ * not follow. So a block that holds one of those and also a line that may
+ * open a fence or HTML counts as leaving something open.
+ *
+ * @param lines The document as `toLines` returns it.
+ * @returns False when the document has no front matter, as
+ *     `frontMatterRange` reads it.
+ */
+export function frontMatterCarriesBlock(lines: readonly string[]): boolean {
+  const range = frontMatterRange(lines);
+  if (range === null) return false;
+  const inside = lines.slice(1, range.end).map(expandTabs);
+  const containers = inside.some(line => QUOTE_MARKER.test(line) || LIST_MARKER.test(line));
+  if (containers && inside.some(line => FENCE_OPEN.test(line) || /^ {0,3}</.test(line))) return true;
   let paragraph = false;
-  for (const source of lines.slice(1, closing)) {
-    const line = expandTabs(source);
+  let fence: { char: string; length: number } | null = null;
+  let html: HtmlBlockStart | null = null;
+  for (const line of inside) {
     if (html !== null) {
-      if (html === "raw" ? RAW_HTML_END.test(line) : line.includes(html)) html = null;
+      if (html.kind === "generic" ? isBlank(line) : htmlBlockEndsOnItsLine(html, line)) html = null;
       continue;
     }
     if (fence !== null) {
@@ -347,27 +383,16 @@ function frontMatterLeavesFenceOpen(lines: readonly string[], closing: number): 
       continue;
     }
     if (isBlank(line)) {
-      generic = false;
       paragraph = false;
       continue;
     }
-    // A generic HTML block, such as the one a `<div>` in a block scalar
-    // opens, holds the lines below it to the next blank, fences among them.
-    if (generic) continue;
-    const end = commonMarkHtmlEnd(line);
-    if (end !== null) {
-      if (!line.includes(end)) html = end;
+    // Four columns in is indented code or the paragraph's next line, and
+    // neither opens anything.
+    if (indentOf(line) >= 4) continue;
+    const start = htmlBlockStart(line, paragraph);
+    if (start !== null) {
       paragraph = false;
-      continue;
-    }
-    if (/^ {0,3}<(?:pre|script|style|textarea)(?=[\s>]|$)/i.test(line)) {
-      if (!RAW_HTML_END.test(line)) html = "raw";
-      paragraph = false;
-      continue;
-    }
-    if (genericHtmlStarts(line, paragraph)) {
-      generic = true;
-      paragraph = false;
+      if (!htmlBlockEndsOnItsLine(start, line)) html = start;
       continue;
     }
     const [, , opener, info] = FENCE_OPEN.exec(line) ?? [];
@@ -376,11 +401,36 @@ function frontMatterLeavesFenceOpen(lines: readonly string[], closing: number): 
       paragraph = false;
       continue;
     }
-    // A heading, a thematic break and an underline end any paragraph, so a
-    // complete tag on a later line can still open a generic block.
-    paragraph = !ATX_HEADING.test(line) && !THEMATIC_BREAK.test(line) && !SETEXT_UNDERLINE.test(line);
+    // A heading and a thematic break end a paragraph, and so does an
+    // underline, which needs one above it: a lone "===" is text.
+    const ends: boolean = ATX_HEADING.test(line) || THEMATIC_BREAK.test(line) || (paragraph && SETEXT_UNDERLINE.test(line));
+    paragraph = !ends;
   }
-  return fence !== null;
+  if (fence !== null) return true;
+  if (html !== null) return html.kind !== "generic" || !isBlank(lines[range.end + 1] ?? "");
+  // "---" under a paragraph underlines it and ends it. "..." does not.
+  return paragraph && lines[range.end]?.startsWith("...") === true && carriedParagraphChanges(lines, range.end + 1);
+}
+
+/**
+ * Whether a paragraph carried on from above changes how the lines from
+ * `from` down to the next blank are read, against reading them afresh, as
+ * `parse.ts` does below front matter. Text carried on is text in both
+ * readings. It changes a block where a line would underline the paragraph,
+ * could not open what it opens afresh (indented code, a complete tag's HTML
+ * block, a list or a table row), and so on until a line interrupts it.
+ */
+function carriedParagraphChanges(lines: readonly string[], from: number): boolean {
+  for (const source of lines.slice(from)) {
+    const line = expandTabs(source);
+    if (isBlank(line)) return false;
+    if (SETEXT_UNDERLINE.test(line)) return true;
+    const interrupts = ATX_HEADING.test(line) || THEMATIC_BREAK.test(line) || FENCE_OPEN.test(line)
+      || QUOTE_MARKER.test(line) || htmlBlockStart(line, true) !== null;
+    if (interrupts) return false;
+    if (indentOf(line) >= 4 || LIST_MARKER.test(line) || line.includes("|") || htmlBlockStart(line, false) !== null) return true;
+  }
+  return false;
 }
 
 /**
@@ -600,13 +650,18 @@ function listMarkerAt(line: string, midParagraph: boolean): { length: number; co
   return { length: consumed, column };
 }
 
-/** True when the text starts a block, so it cannot lazily continue a paragraph. */
+/**
+ * True when the text starts a block, so it cannot lazily continue a
+ * paragraph. An HTML block of the first six kinds interrupts one, and the
+ * seventh cannot.
+ */
 function startsAnyBlock(text: string): boolean {
   return ATX_HEADING.test(text)
     || THEMATIC_BREAK.test(text)
     || FENCE_OPEN.test(text)
     || QUOTE_MARKER.test(text)
-    || LIST_MARKER.test(text);
+    || LIST_MARKER.test(text)
+    || htmlBlockStart(text, true) !== null;
 }
 
 function parse(lines: string[], reading: Reading = {}, structural = false): Parsed {
@@ -645,10 +700,16 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // may reach sooner. While it runs, no block starts on its lines.
   let htmlBlock: { until: string; depth: number } | null = null;
   // The generic HTML block a tag such as `<div>` opened, to the next blank
-  // line. Only fence pairing follows it: a fence line inside it pairs
-  // nothing, while its other lines keep the reading they had, headings
-  // among them, which the checklist records as a limit.
+  // line. Its lines start no leaf block, as the lines of the other kinds do
+  // not, so a fence or heading line inside it is HTML. Its text stays
+  // readable, as a browser shows it. Quotation and list markers on its lines
+  // are still read as they were before this block was followed, so the Jev
+  // plan for such text is unchanged.
   let genericHtml: { depth: number } | null = null;
+  // Whether the line before was a link reference definition. CommonMark
+  // holds a run of them in a paragraph until it ends, so a complete tag
+  // straight below one cannot open an HTML block.
+  let definitionOpen = false;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
   // the reading is structural. A quotation holds each line until its own
@@ -674,6 +735,8 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     const { rest, matched } = matchOpen(line, stack);
     const allMatched = matched === stack.length;
     let text = rest;
+    const afterDefinition = definitionOpen;
+    definitionOpen = false;
     // A line of an HTML block, the one that ends it among them. Such a line
     // starts no block below, so the text after a comment on one line can
     // never pair the fences around it.
@@ -687,7 +750,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       }
     }
     // A line of a generic HTML block, which a blank line or the end of its
-    // containers ends. Such a line opens no fence below.
+    // containers ends. Such a line starts no leaf block below.
     let genericLine = false;
     if (genericHtml !== null) {
       if (matched < genericHtml.depth || isBlank(rest)) {
@@ -826,12 +889,16 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       continue;
     }
 
+    // Its containers read, a line of a generic HTML block is HTML from here.
+    if (genericLine) htmlLine = true;
     if (BLOCK_INVISIBLE_OPEN.test(text)) {
       // The whole line is an HTML block, however much of it a browser shows
       // after an earlier end, so its rest starts no block below. Taking the
       // markup out first and reading the rest as a new line made a fence
       // of "<!-- c -->~~~" and paired it with the fence after it.
-      const end = commonMarkHtmlEnd(text);
+      // A line already inside an HTML block, a generic one such as `<div>`
+      // opens among them, opens no block of its own.
+      const end = htmlLine ? null : commonMarkHtmlEnd(text);
       htmlLine = true;
       if (end !== null && !text.includes(end)) htmlBlock = { until: end, depth: stack.length };
       const outside = withoutInvisible(text, null);
@@ -859,13 +926,14 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       }
     }
     // A generic HTML block, such as `<div>` opens, runs to the next blank
-    // line. A fence line inside it is HTML, not a fence, so the fences
-    // around it pair as CommonMark pairs them.
-    if (!htmlLine && !genericLine && genericHtmlStarts(text, paragraph !== null)) {
+    // line. Its first line is HTML too, so it starts no block either.
+    const opened = htmlLine ? null : htmlBlockStart(text, paragraph !== null || afterDefinition);
+    if (opened?.kind === "generic") {
       genericHtml = { depth: stack.length };
+      htmlLine = true;
     }
     // Structural rules exclude raw HTML code specimens. The calibrated reading stays unchanged.
-    const rawOpen = structural && !htmlLine ? /^ {0,3}<(pre|script|style|textarea)(?=[\s>])/i.exec(text) : null;
+    const rawOpen = structural && opened?.kind === "raw" ? /^ {0,3}<(pre|script|style|textarea)/i.exec(text) : null;
     if (rawOpen !== null) {
       const closing = new RegExp(`</${rawOpen[1]}\\s*>`, "i");
       if (!closing.test(text)) rawCode = { closing, depth: stack.length };
@@ -894,13 +962,14 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
         const destination = /^ *(?:<([^>]*)>|([^ \t]+))/.exec(text.slice(labelAndColon.length));
         if (!destinations.has(name)) destinations.set(name, destination?.[1] ?? destination?.[2] ?? "");
       }
+      definitionOpen = true;
       readable[i] = "";
       markup[i] = "";
       continue;
     }
 
     const [, fenceIndent, opener, info] = FENCE_OPEN.exec(text) ?? [];
-    if (!htmlLine && !genericLine && fenceIndent !== undefined && opener !== undefined && info !== undefined
+    if (!htmlLine && fenceIndent !== undefined && opener !== undefined && info !== undefined
       && !(opener.charAt(0) === "`" && info.includes("`"))) {
       paragraph = null;
       const block = structural ? { line: i + 1, lines: [] } : null;

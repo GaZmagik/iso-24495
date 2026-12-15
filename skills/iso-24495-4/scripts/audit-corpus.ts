@@ -267,7 +267,7 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
   // Every rule re-reads the text, so each is told the same thing about front matter.
   const frontMatter = options.frontMatter;
   const reading: Reading = frontMatter === undefined ? {} : { frontMatter };
-  if (blocksInDoubt(text)) return [];
+  if (blocksInDoubt(text, reading)) return [];
   const prose = proseLengthFindings(text, reading);
   const fileName = options.fileName;
   // Each rule's findings are added one at a time. A rule can give one finding

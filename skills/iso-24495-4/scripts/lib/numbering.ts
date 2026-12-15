@@ -1,4 +1,5 @@
-import { frontMatterRange, toLines, type Heading, type structure } from "./parse.ts";
+import { blocksInDoubt } from "./block-doubt.ts";
+import { frontMatterCarriesBlock, frontMatterRange, toLines, type Heading, type structure } from "./parse.ts";
 import { decodeEntities, renderInline } from "./inline-wording.ts";
 import type { Violation } from "./types.ts";
 
@@ -195,14 +196,17 @@ const LINE_START = /^[ \t>*+#=-]*(?:\d+[.)][ \t>*+#=-]*)*/;
  * `See section &#50;.`. A number that only looks like a citation, such as
  * `in 2 minutes`, quiets the rule too.
  *
- * A change log or a licence, by its file name, is not read.
+ * A change log or a licence, by its file name, is not read, and nor is a
+ * document `blocksInDoubt` names, which the audits set aside, so the rule
+ * asks nothing on a reading a renderer may not share.
  *
  * @param text The whole document, read as Markdown.
  * @param parsed What `structure` gave for the same text.
  * @param options `fileName` exempts a change log or a licence.
  *     `headingNumbers` is what the author declared: `cited` gives no
  *     finding, and `not-cited` gives the finding as a fault rather than a
- *     question.
+ *     question. `frontMatter` set to false reads a leading "---" block as
+ *     text, as `parsed` was read, so nothing about it is set aside here.
  * @param tally When given, its `lines` grows by one for each line searched
  *     for a citation, so a test can count the work.
  * @returns One finding, on the first counted heading, or none.
@@ -210,13 +214,14 @@ const LINE_START = /^[ \t>*+#=-]*(?:\d+[.)][ \t>*+#=-]*)*/;
 export function uncitedNumberingViolations(
   text: string,
   parsed: Pick<ReturnType<typeof structure>, "headings" | "allHeadings">,
-  options: { fileName?: string; headingNumbers?: HeadingNumbers } = {},
+  options: { fileName?: string; headingNumbers?: HeadingNumbers; frontMatter?: boolean } = {},
   tally?: { lines: number },
 ): Violation[] {
   if (options.headingNumbers === "cited") return [];
   if (EXEMPT_FILE.test(options.fileName?.split(/[\\/]/).at(-1) ?? "")) return [];
+  if (blocksInDoubt(text, options.frontMatter === false ? { frontMatter: false } : {})) return [];
   const lines = toLines(text);
-  const clear = clearOfHtml(lines);
+  const clear = clearOfHtml(lines, options.frontMatter !== false);
   const title = parsed.headings.find(heading => heading.level === 1);
   const counted = countedHeadings(parsed.headings.filter(heading => heading !== title && clear(heading)), lines);
   const first = counted[0];
@@ -380,12 +385,15 @@ const LONG_HTML_ENDS: readonly RegExp[] = [/-->/g, /\?>/g, />/g, /\]\]>/g, /<\/p
  * quotation. Below a line shaped like a fence that stands in either kind of
  * HTML, no heading is read at all: CommonMark reads that line as HTML, and
  * the structural reading may pair the fences the other way. The same holds
- * below a fence-shaped line straight below a table. Nothing inside front
- * matter the reading accepts counts here, because that reading sets the
- * block aside only when no fence it holds is left open. A setext heading
- * must also stand below a blank line or open the text.
+ * below a fence-shaped line straight below a table. What front matter
+ * holds counts here only where a renderer reading it as Markdown would
+ * carry a block from it into the body, as `frontMatterCarriesBlock` reads
+ * it. A setext heading must also stand below a blank line or open the text.
+ *
+ * @param frontMatter Whether a leading "---" block is front matter, as the
+ *     caller's reading has it.
  */
-function clearOfHtml(lines: readonly string[]): (heading: Heading) => boolean {
+function clearOfHtml(lines: readonly string[], frontMatter: boolean): (heading: Heading) => boolean {
   // 1 where the line is clear: no `<` or `|` above it since a blank line, and no long HTML open.
   const clearLine = new Uint8Array(lines.length + 2);
   // 1 where the line is blank, and for the line before the first.
@@ -398,10 +406,11 @@ function clearOfHtml(lines: readonly string[]): (heading: Heading) => boolean {
   const open = new Uint8Array(LONG_HTML_ENDS.length);
   let anyOpen = false;
   let fenceInHtml = false;
-  // Front matter the reading accepts is set aside as metadata, and the
-  // reading certifies that no fence it holds is left open, so nothing in
-  // it carries into the body below. Its closing line clears every state.
-  const frontMatterEnd = frontMatterRange(lines)?.end ?? -1;
+  // Front matter is set aside as metadata. Where a renderer reading it as
+  // Markdown would carry nothing into the body, its closing line clears
+  // every state. Otherwise the state carries on, as it would there, and
+  // the audits set the document aside.
+  const frontMatterEnd = frontMatter && !frontMatterCarriesBlock(lines) ? frontMatterRange(lines)?.end ?? -1 : -1;
   for (const [index, line] of lines.entries()) {
     clearLine[index + 1] = angle || table || anyOpen || fenceInHtml ? 0 : 1;
     if ((angle || table || anyOpen) && FENCE_SHAPE.test(line)) fenceInHtml = true;

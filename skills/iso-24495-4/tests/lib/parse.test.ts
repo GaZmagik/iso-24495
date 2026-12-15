@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { frontMatterRange, headings, readDocument, structure, toLines } from "../../scripts/lib/parse.ts";
+import { blocksInDoubt } from "../../scripts/lib/block-doubt.ts";
+import { frontMatterCarriesBlock, frontMatterRange, headings, readDocument, structure, toLines } from "../../scripts/lib/parse.ts";
 
 /** The headings of a text as "line: wording", for a compact comparison. */
 function named(text: string): string[] {
@@ -46,63 +47,114 @@ describe("a fence after hidden markup, as issue 92 reports", () => {
 });
 
 describe("front matter that holds a fence, as issue 92 reports", () => {
-  test("front matter is not read as front matter when a fence it holds is still open at its end", () => {
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~\n---\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  ```\n...\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~~ x\n  ~~~\n---\n"))).toBeNull();
+  // The block stays front matter, as GitHub reads it. A renderer without
+  // front matter reads its lines as Markdown, so where that reading leaves a
+  // block open at the closing delimiter the two readings of the body differ,
+  // and the audits set the document aside.
+  const carries = (text: string) => frontMatterCarriesBlock(toLines(text));
+
+  test("front matter stands when a fence it holds is still open at its end, and is named as carrying it", () => {
+    for (const text of ["---\nnote: |\n  ~~~\n---\n", "---\nnote: |\n  ```\n...\n", "---\nnote: |\n  ~~~~ x\n  ~~~\n---\n"]) {
+      expect(frontMatterRange(toLines(text)), text).not.toBeNull();
+      expect(carries(text), text).toBe(true);
+    }
   });
 
-  test("front matter still stands when its fences pair, or no line is a fence", () => {
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~\n  ~~~\n---\n"))).toEqual({ start: 0, end: 4 });
-    expect(frontMatterRange(toLines("---\nnote: |\n    ~~~\n---\n"))).toEqual({ start: 0, end: 3 });
-    expect(frontMatterRange(toLines("---\nnote: |\n  ```a`b\n---\n"))).toEqual({ start: 0, end: 3 });
-    expect(frontMatterRange(toLines("---\ntitle: T\n---\n"))).toEqual({ start: 0, end: 2 });
+  test("front matter carries nothing when its fences pair, or no line is a fence", () => {
+    for (const text of ["---\nnote: |\n  ~~~\n  ~~~\n---\n", "---\nnote: |\n    ~~~\n---\n", "---\nnote: |\n  ```a`b\n---\n", "---\ntitle: T\n---\n"]) {
+      expect(carries(text), text).toBe(false);
+    }
+    expect(carries("# T\n")).toBe(false);
   });
 
   test("a fence inside HTML in front matter pairs nothing, and a fence of the other character closes nothing", () => {
-    expect(frontMatterRange(toLines("---\nnote: |\n  <!--\n  ~~~\n  -->\n---\n"))).toEqual({ start: 0, end: 5 });
-    expect(frontMatterRange(toLines("---\nnote: |\n  <pre>\n  ~~~\n  </pre>\n---\n"))).toEqual({ start: 0, end: 5 });
-    expect(frontMatterRange(toLines("---\nnote: |\n  <!-- x -->\n  ~~~\n---\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  <pre></pre>\n  ~~~\n---\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~\n  ```\n---\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~\n  ~~~ x\n---\n"))).toBeNull();
+    expect(carries("---\nnote: |\n  <!--\n  ~~~\n  -->\n---\n")).toBe(false);
+    expect(carries("---\nnote: |\n  <pre>\n  ~~~\n  </pre>\n---\n")).toBe(false);
+    expect(carries("---\nnote: |\n  <!-- x -->\n  ~~~\n---\n")).toBe(true);
+    expect(carries("---\nnote: |\n  <pre></pre>\n  ~~~\n---\n")).toBe(true);
+    expect(carries("---\nnote: |\n  ~~~\n  ```\n---\n")).toBe(true);
+    expect(carries("---\nnote: |\n  ~~~\n  ~~~ x\n---\n")).toBe(true);
   });
 
-  test("the headings after such front matter are code until the fence closes", () => {
-    expect(named("---\nnote: |\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
-    expect(named("---\nnote: |\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual(["8: T", "10: 1. A", "11: 2. B"]);
+  test("an HTML block still open at the delimiter carries into the body", () => {
+    expect(carries("---\nnote: |\n  <!--\n---\n\n# T\n")).toBe(true);
+    expect(carries("---\nnote: |\n  <pre>\n---\n\n# T\n")).toBe(true);
+    // A generic block ends at the first blank line, so it carries only into a body line straight below.
+    expect(carries("---\nnote: |\n  <div>\n---\n# T\n")).toBe(true);
+    expect(carries("---\nnote: |\n  <div>\n---\n\n# T\n")).toBe(false);
+    expect(carries("---\nnote: |\n  <div>\n---")).toBe(false);
+  });
+
+  test("a paragraph under a \"...\" delimiter carries on, and counts only where it changes a block", () => {
+    // Text carried on is text in either reading.
+    expect(carries("---\ndescription: |\n  md\n...\nThe text.\n")).toBe(false);
+    expect(carries("---\ndescription: |\n  md\n...\n# T\n")).toBe(false);
+    expect(carries("---\ndescription: |\n  md\n...\n\nThe text.\n===\n")).toBe(false);
+    // An underline would take the front matter's text into the heading.
+    expect(carries("---\ndescription: |\n  md\n...\nThe text.\n===\n")).toBe(true);
+    // Indented code, a list, a table row or a complete tag cannot open there.
+    for (const below of ["    code", "2. Item", "| a | b |", "<span>"]) {
+      expect(carries(`---\ndescription: |\n  md\n...\n${below}\n`), below).toBe(true);
+    }
+    // "---" underlines the paragraph and ends it.
+    expect(carries("---\ndescription: |\n  md\n---\nThe text.\n===\n")).toBe(false);
+    expect(carries("---\ndescription: |\n  md\n...\nThe text.\n")).toBe(false);
+  });
+
+  test("a quotation or list item in front matter, beside a line that may open a fence or HTML, is not followed and so counts", () => {
+    expect(carries("---\ntags:\n  - a\nnote: |\n  ~~~\n  ~~~\n---\n")).toBe(true);
+    expect(carries("---\ntags:\n  - a\nnote: |\n  <b>\n---\n")).toBe(true);
+    expect(carries("---\ntags:\n  - a\n  - b\n---\n")).toBe(false);
+  });
+
+  test("the headings after such front matter are read as the body, and the document is set aside", () => {
+    expect(named("---\nnote: |\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual(["6: T", "8: 1. A", "9: 2. B"]);
   });
 
   test("a balanced fence in front matter can hold a line that is no fence", () => {
-    expect(frontMatterRange(toLines("---\nnote: |\n  ~~~\n  Inside the specimen.\n  ~~~\n---\n"))).toEqual({ start: 0, end: 5 });
+    expect(carries("---\nnote: |\n  ~~~\n  Inside the specimen.\n  ~~~\n---\n")).toBe(false);
+  });
+
+  test("a lone equals line has no paragraph to underline, so it is text, and an underline needs one", () => {
+    expect(carries("---\nnote: |\n\n  ===\n  <span>\n  ~~~\n---\n")).toBe(true);
+    expect(carries("---\nnote: |\n  Text\n  ===\n  <span>\n  ~~~\n---\n")).toBe(false);
   });
 });
 
 describe("generic HTML blocks and fences, as the PR 104 review reports (B1 and B2)", () => {
-  test("a fence below a generic HTML opener in front matter pairs nothing, so the front matter stands", () => {
-    for (const tag of ["<div>", "<section>", "</div>", "<div class=\"x\">", "<div", "<table>", "<search>"]) {
-      expect(frontMatterRange(toLines(`---\nnote: |\n  ${tag}\n  ~~~\n---\n`)), tag).toEqual({ start: 0, end: 4 });
-      expect(frontMatterRange(toLines(`---\nnote: |\n  ${tag}\n  ~~~~\n---\n`)), tag).toEqual({ start: 0, end: 4 });
+  test("a fence below a generic HTML opener in front matter pairs nothing, so nothing carries into the body", () => {
+    const carries = (text: string) => frontMatterCarriesBlock(toLines(text));
+    for (const tag of ["<div>", "<section>", "</div>", "<div class=\"x\">", "<div", "<table>", "<search>", "<link href=\"x\">", "<option>", "<optgroup>", "<menuitem>"]) {
+      expect(carries(`---\nnote: |\n  ${tag}\n  ~~~\n\n---\n`), tag).toBe(false);
+      expect(carries(`---\nnote: |\n  ${tag}\n  ~~~~\n\n---\n`), tag).toBe(false);
+      // With no blank line, the generic block takes the delimiter and the body line below it.
+      expect(carries(`---\nnote: |\n  ${tag}\n  ~~~\n---\n~~~\n`), tag).toBe(true);
     }
     // A complete tag that is no block tag opens such a block only where no
     // paragraph is open, so it needs the blank line a block scalar can hold.
-    expect(frontMatterRange(toLines("---\nnote: |\n\n  <custom-block>\n  ~~~\n---\n"))).toEqual({ start: 0, end: 5 });
-    expect(frontMatterRange(toLines("---\nnote: |\n  <custom-block>\n  ~~~\n---\n"))).toBeNull();
-    expect(frontMatterRange(toLines("---\nnote: |\n  <span>\n  ~~~\n---\n"))).toBeNull();
+    expect(carries("---\nnote: |\n\n  <custom-block>\n  ~~~\n\n---\n")).toBe(false);
+    expect(carries("---\nnote: |\n  <custom-block>\n  ~~~\n---\n")).toBe(true);
+    expect(carries("---\nnote: |\n  <span>\n  ~~~\n---\n")).toBe(true);
     // The block ends at a blank line, so a fence below one is a fence.
-    expect(frontMatterRange(toLines("---\nnote: |\n  <div>\n\n  ~~~\n---\n"))).toBeNull();
+    expect(carries("---\nnote: |\n  <div>\n\n  ~~~\n---\n")).toBe(true);
     // Prose in place of the tag leaves the fence open, as before.
-    expect(frontMatterRange(toLines("---\nnote: |\n  code\n  ~~~\n---\n"))).toBeNull();
+    expect(carries("---\nnote: |\n  code\n  ~~~\n---\n")).toBe(true);
   });
 
-  test("valid front matter whose scalar holds HTML and a fence leaves the body fences to pair as written", () => {
-    // With a body fence, that fence opens the code block.
-    expect(named("---\nnote: |\n  <div>\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual([]);
-    // Without one, the title and the numbered headings stand.
-    expect(named("---\nnote: |\n  <div>\n  ~~~\n---\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual(["7: T", "9: 1. A", "10: 2. B"]);
-    // The control: prose in place of the tag, so the scalar fence is a fence
-    // and the body fence closes it.
-    expect(named("---\nnote: |\n  code\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toEqual(["9: T", "11: 1. A", "12: 2. B"]);
+  test("front matter whose scalar would carry a block into the body is set aside, and the body is read as written", () => {
+    for (const text of [
+      "---\nnote: |\n  <div>\n  ~~~\n---\n~~~\n\n# T\n\n## 1. A\n## 2. B\n",
+      "---\nnote: |\n  code\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n",
+    ]) {
+      expect(blocksInDoubt(text), text).toBe(true);
+    }
+    // A blank line below the delimiter ends a generic block, so both readings
+    // open code at the body fence.
+    expect(blocksInDoubt("---\nnote: |\n  <div>\n  ~~~\n---\n\n~~~\n\n# T\n\n## 1. A\n## 2. B\n")).toBe(false);
+    // A blank line after a generic block's last line ends it inside the front matter.
+    const ended = "---\nnote: |\n  <div>\n  ~~~\n\n---\n\n# T\n\n## 1. A\n## 2. B\n";
+    expect(blocksInDoubt(ended)).toBe(false);
+    expect(named(ended)).toEqual(["8: T", "10: 1. A", "11: 2. B"]);
   });
 
   test("a fence on its own line below a generic HTML opener is no fence, so the next fence opens the code block", () => {
@@ -133,16 +185,16 @@ describe("generic HTML blocks and fences, as the PR 104 review reports (B1 and B
 
   test("a complete tag after a line that ends a paragraph in front matter opens a generic block too", () => {
     const scalars = [
-      "---\nnote: |\n  <!-- x -->\n  <custom-block>\n  ~~~\n---\n",
-      "---\nnote: |\n  <pre></pre>\n  <custom-block>\n  ~~~\n---\n",
-      "---\nnote: |\n  ~~~\n  x\n  ~~~\n  <custom-block>\n  ~~~\n---\n",
-      "---\n# Note\n  <custom-block>\n  ~~~\n---\n",
-      "---\nnote: |\n  ***\n  <custom-block>\n  ~~~\n---\n",
-      "---\nnote: |\n  Scalar\n  ===\n  <custom-block>\n  ~~~\n---\n",
-      "---\nnote: |\n\n  </custom-block>\n  ~~~\n---\n",
+      "---\nnote: |\n  <!-- x -->\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\nnote: |\n  <pre></pre>\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\nnote: |\n  ~~~\n  x\n  ~~~\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\n# Note\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\nnote: |\n  ***\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\nnote: |\n  Scalar\n  ===\n  <custom-block>\n  ~~~\n\n---\n",
+      "---\nnote: |\n\n  </custom-block>\n  ~~~\n\n---\n",
     ];
     for (const text of scalars) {
-      expect(frontMatterRange(toLines(text)), text).not.toBeNull();
+      expect(frontMatterCarriesBlock(toLines(text)), text).toBe(false);
     }
   });
 

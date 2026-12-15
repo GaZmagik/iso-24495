@@ -80,7 +80,11 @@ export function layoutViolations(text: string, reading: LayoutOptions = {}): Vio
   for (const finding of bulletParagraphViolations(text, parsed)) {
     findings.push(finding);
   }
-  const numbering = { ...(reading.fileName === undefined ? {} : { fileName: reading.fileName }), ...(reading.headingNumbers === undefined ? {} : { headingNumbers: reading.headingNumbers }) };
+  const numbering = {
+    ...(reading.fileName === undefined ? {} : { fileName: reading.fileName }),
+    ...(reading.headingNumbers === undefined ? {} : { headingNumbers: reading.headingNumbers }),
+    ...(reading.frontMatter === undefined ? {} : { frontMatter: reading.frontMatter }),
+  };
   for (const finding of uncitedNumberingViolations(text, parsed, numbering)) {
     findings.push(finding);
   }
