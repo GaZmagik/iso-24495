@@ -32,6 +32,8 @@ export interface Findings {
    * with the reason. Present only when there is one.
    */
   setAside?: Array<{ path: string; reason: string }>;
+  /** Files read by the audit where the heading numbering check abstained. */
+  numberingSetAside?: Array<{ path: string; reason: string }>;
 }
 
 /**

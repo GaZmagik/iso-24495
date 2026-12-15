@@ -88,7 +88,16 @@ export const CHECKLIST: readonly ChecklistItem[] = [
     item: 4,
     line: "- [ ] **Numbering:** Are headings numbered only where a reader must cite one by its identifier?",
     clauses: [
-      { id: "4a", demand: "Headings are numbered only where a reader must cite one by its identifier.", state: "not-read", checks: [], needs: [], limits: [] },
+      {
+        id: "4a", demand: "Headings are numbered only where a reader must cite one by its identifier.", state: "fault",
+        checks: [{ rule: "uncited-numbering", kind: "offline" }], needs: ["markdown"],
+        limits: [
+          "It asks whether readers need the numbers when at least two headings outside lists and quotations start with numeric identifiers, and two are neighbours such as 1. and 2. or 2. and 2.1. It excludes the first level-1 heading and can read a document without a title. A dotted identifier counts only below a heading that opens with its parent number. The number must appear in the source without formatting, escapes or character references. Change logs and licences are exempt by file name.",
+          "It searches for number citations, including words up to ninety-nine, ranges, dotted identifiers and numbers in links or paths. For example, section 2, the second step and #2-setup can each cite heading 2. It also searches wrapped text, code, comments and front matter. It skips the counted headings and contents sections, including On this page. A number that looks like a citation can quiet the check, and the check passes over numbering above ninety-nine.",
+          "It abstains and tells you why if front matter may carry a block into the body, a fence may belong to HTML or a table, or a numbered or contents heading has an uncertain boundary. These checks can also set aside some valid heading pairs. The whole-document set-aside rules still apply.",
+          "The project can declare headingNumbers by exact path in .iso-24495-4/document-facts.json. Use cited to suppress the question or not-cited to turn it into advice to remove the numbers. The report counts any change. Only a declaration can tell the check about citations from outside the file.",
+        ],
+      },
     ],
   },
   {

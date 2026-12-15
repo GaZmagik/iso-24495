@@ -90,14 +90,14 @@ describe("the file is read once, and that reading is what is judged", () => {
     const audited: Array<[text: string, fileName: string, markdown: boolean]> = [];
     const text = "---\nnote: words\n---\n";
     const result = run("notes.txt", [text], {
-      audit: (...given) => {
-        audited.push(given);
+      audit: (content, fileName, markdown) => {
+        audited.push([content, fileName, markdown]);
         return [];
       },
     });
     expect(result.exit).toBe(0);
     expect(audited).toEqual([[text, "notes.txt", false]]);
-    expect(run("notes.MD", [text], { audit: (...given) => (audited.push(given), []) }).exit).toBe(0);
+    expect(run("notes.MD", [text], { audit: (content, fileName, markdown) => (audited.push([content, fileName, markdown]), []) }).exit).toBe(0);
     expect(audited[1]).toEqual([text, "notes.MD", true]);
   });
 });

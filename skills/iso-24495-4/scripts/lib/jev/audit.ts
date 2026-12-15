@@ -1,8 +1,9 @@
 import { appendFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { auditText, configHash, isAuditedDocument, listTextFiles, projectAcronyms } from "../../audit-corpus.ts";
+import { auditProjectDocument, configHash, formatNumberingSetAside, isAuditedDocument, listTextFiles, projectAcronyms } from "../../audit-corpus.ts";
 import { CHECKLIST } from "../checklist.ts";
 import { checklistReading, formatChecklistReading, type RunFacts } from "../checklist-reading.ts";
+import { finishDeclared, formatDeclared, readDocumentFacts, startDeclared, type DeclaredRun, type DocumentFacts } from "../document-facts.ts";
 import { itemAt } from "../item-at.ts";
 import { frontMatterRange, toLines } from "../parse.ts";
 import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "../block-doubt.ts";
@@ -61,7 +62,7 @@ export interface SelectedDocument {
  * findings for all of them, the entries passed over, and the selected
  * paths as a preview names them.
  */
-export interface Selection { documents: SelectedDocument[]; mechanical: Findings; skipped: string[]; paths: string[] }
+export interface Selection { documents: SelectedDocument[]; mechanical: Findings; skipped: string[]; paths: string[]; declared: DeclaredRun }
 const FINDINGS_HEADER = ["| File | Line | Item | Check | Band | Score | Cut-off | Finding |", "|------|------|------|-------|------|-------|---------|---------|"];
 interface Arguments { target: string; projectDir: string; send: boolean; yes: boolean; preview: boolean; json?: string; includeText: boolean; frontMatter: boolean }
 interface Counts { assessed: number; fail: number; unsure: number; skipped: number }
@@ -95,7 +96,12 @@ export interface JevReport {
  * agreement means typing exactly "yes". Without a terminal it requires `--yes`.
  * The `--json` report includes local findings and ends with the checklist.
  * `--include-judged-text` requires a preview or send, and a JSON output path.
- * `--project-dir` sets the base for displayed paths and the local send log.
+ * `--project-dir` sets the base for displayed paths and the local send log,
+ * and where the acronyms and declared facts files are looked for. The
+ * mechanical findings honour what `.iso-24495-4/document-facts.json` there
+ * declares, and when that file exists the declared facts print after them,
+ * each with what it changed, as `formatDeclared` sets out. Neither the file
+ * nor its effects reach the plan, the disclosure or a request.
  *
  * Exit 0 means the requested audit or preview completed. Exit 1 means a
  * local read or write failed. Exit 2 covers invalid arguments, missing
@@ -113,7 +119,7 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
   }
   let selection: Selection;
   try {
-    selection = selectDocuments(args.target, args.projectDir, mode, dependencies.read, args.frontMatter);
+    selection = selectDocuments(args.target, args.projectDir, mode, dependencies.read, args.frontMatter, readDocumentFacts(resolve(args.projectDir)));
   } catch {
     stderr("The selected path could not be read or is not a supported document.");
     return 1;
@@ -122,9 +128,13 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
   for (const path of selection.skipped) {
     stderr(setAside.has(relative(resolve(args.projectDir), path).replaceAll("\\", "/")) ? setAsideWarning(path) : skippedEntryWarning(path));
   }
+  const declared = finishDeclared(selection.declared);
   const checklist = checklistReading(CHECKLIST, runFacts(mode, args, selection));
   const findings = localFindings(selection);
   stdout(formatMechanical(selection.mechanical));
+  // The facts change only the offline findings, so they print with them, and nothing of them is sent.
+  const declaredText = formatDeclared(declared, selection.declared);
+  if (declaredText !== null) stdout(declaredText);
   stdout(formatChecklistReading(checklist, CHECKLIST));
   if (findings.length > 0) stdout(formatLocal(findings));
 
@@ -138,6 +148,7 @@ export async function runAuditCli(mode: "text" | "design", argv: string[], stdou
         localFindings: findings,
         jev: outcome.report,
         preview: args.preview || undefined,
+        declared,
         checklist,
       }, null, 2));
     } catch {
@@ -301,6 +312,10 @@ async function worker(queue: Queue, ask: Ask, includeText: boolean): Promise<voi
  * @param read Replaces the file reader.
  * @param frontMatter False makes the mechanical audit read a leading "---"
  *     block as text. The Jev plan reads it as front matter either way.
+ * @param facts What `readDocumentFacts` read. The mechanical audit honours
+ *     each declaration for a file read, and `declared` records it with what
+ *     it changed, for the caller to echo. Nothing of it reaches the plan.
+ *     Left out, no declaration is honoured.
  * @returns `documents` holds a plan for each file read, and `paths` the full
  *     path of each. A Markdown document that opens with a closed "---" block
  *     which `frontMatterRange` does not accept has a `refusal` and a plan
@@ -318,11 +333,11 @@ async function worker(queue: Queue, ask: Ask, includeText: boolean): Promise<voi
  *     a selected directory is skipped instead. Whatever `planDocument`
  *     throws.
  */
-export function selectDocuments(target: string, projectDir: string, mode: "text" | "design" = "design", read: (path: string, encoding: "utf8") => string = readFileSync, frontMatter = true): Selection {
+export function selectDocuments(target: string, projectDir: string, mode: "text" | "design" = "design", read: (path: string, encoding: "utf8") => string = readFileSync, frontMatter = true, facts?: DocumentFacts): Selection {
   const selected = resolve(target);
   const project = resolve(projectDir);
   const skipped: string[] = [];
-  const selection: Selection = { documents: [], mechanical: { configHash: configHash(), files: {}, totals: {} }, skipped, paths: [] };
+  const selection: Selection = { documents: [], mechanical: { configHash: configHash(), files: {}, totals: {} }, skipped, paths: [], declared: startDeclared(facts) };
   const stat = lstatSync(selected);
   if (stat.isSymbolicLink()) {
     skipped.push(selected);
@@ -349,7 +364,8 @@ export function selectDocuments(target: string, projectDir: string, mode: "text"
     }
     selection.paths.push(path);
     const markdown = /\.(?:md|markdown)$/i.test(path);
-    const violations = auditText(text, { knownAcronyms, fileName: path, frontMatter, markdown });
+    const options = { knownAcronyms, fileName: path, frontMatter, markdown };
+    const violations = auditProjectDocument(text, file, options, selection.mechanical, selection.declared);
     selection.mechanical.files[file] = { violations };
     for (const finding of violations) {
       selection.mechanical.totals[finding.rule] = (selection.mechanical.totals[finding.rule] ?? 0) + 1;
@@ -509,7 +525,8 @@ function judgement(file: string, candidate: Candidate, decision: Decision, inclu
  * `--send` together, so a text run that is not a preview had `--jev`. A
  * document is refused while the files are selected, before any request. This
  * route refuses `--no-front-matter`, so front matter is always read as such.
- * No option gives the original version, and no fact can be declared yet.
+ * No option gives the original version. A fact counts as declared when the
+ * facts file declares it for a file the run read.
  */
 function runFacts(mode: "text" | "design", args: Arguments, selection: Selection): RunFacts {
   return {
@@ -522,11 +539,11 @@ function runFacts(mode: "text" | "design", args: Arguments, selection: Selection
     jev: args.send,
     send: args.send,
     before: false,
-    facts: [],
+    facts: selection.declared.effects.length > 0 ? ["headingNumbers"] : [],
   };
 }
 function formatMechanical(findings: Findings): string {
-  return ["Mechanical findings", "| File | Line | Rule | Finding |", "|------|------|------|---------|", ...Object.entries(findings.files).flatMap(([file, result]) => result.violations.map(finding => `| ${safePathCell(file)} | ${finding.line} | ${finding.rule} | ${safeCell(finding.detail)} |`)), "Mechanical findings are proxies, not an ISO judgement."].join("\n");
+  return ["Mechanical findings", "| File | Line | Rule | Finding |", "|------|------|------|---------|", ...Object.entries(findings.files).flatMap(([file, result]) => result.violations.map(finding => `| ${safePathCell(file)} | ${finding.line} | ${finding.rule} | ${safeCell(finding.detail)} |`)), "Mechanical findings are proxies, not an ISO judgement.", ...formatNumberingSetAside(findings)].join("\n");
 }
 
 /** Every local finding of the selection, in document order, each with its file. */
