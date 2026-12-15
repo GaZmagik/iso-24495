@@ -1,5 +1,6 @@
 import { frontMatterRange, toLines, type Heading, type Reading, type structure } from "./parse.ts";
 import { decodeEntities, renderInline } from "./inline-wording.ts";
+import { opensEmptyContainer } from "./alerts.ts";
 import { itemAt } from "./item-at.ts";
 import type { Violation } from "./types.ts";
 
@@ -208,8 +209,9 @@ type NumberingStructure = Pick<ReturnType<typeof structure>, "headings" | "allHe
  * `See section &#50;.`. A number that only looks like a citation, such as
  * `in 2 minutes`, quiets the rule too.
  *
- * A change log or licence is exempt. If front matter, HTML, tables or
- * fences leave the heading reading in doubt, the rule abstains.
+ * A change log or licence is exempt. If front matter, HTML, tables or a
+ * fence after an empty container leave the heading reading in doubt, the
+ * rule abstains.
  *
  * @param text The whole document, read as Markdown.
  * @param parsed What the shared structural reader gave for the same text.
@@ -329,6 +331,8 @@ const CONTAINER_MARKERS = /^[ \t>*+-]*(?:\d+[.)][ \t>*+-]*)*/;
 const UNDERLINE_SHAPE = /^[ \t>*+=\d.)-]*[=-][ \t]*$/;
 /** A line shaped like a fence, after any container markers: three backticks or tildes. */
 const FENCE_SHAPE = /^[ \t>*+-]*(?:\d+[.)][ \t>*+-]*)*(?:`{3}|~{3})/;
+/** A lone quotation marker, which the shared empty-container guard leaves out. */
+const EMPTY_QUOTE = /^[ \t]*>[ \t]*$/;
 /**
  * Whether a line is a table's delimiter row, such as `|---|` or `--- | :-:`,
  * after any quotation markers: cells as `isDelimiterCell` reads them, between
@@ -386,7 +390,8 @@ const FENCE_AFTER_MARKUP = />[ \t]*(?:`{3}|~{3})/;
  * Checks whether the base parser's heading boundaries can be used for K.
  * A fence inside a possible HTML block or table can put every later fence
  * out of step. Front matter may also carry a block into the body if it is
- * read as Markdown. These cases stop K for the file.
+ * read as Markdown. A possible fence after an empty list item or quotation
+ * can also shift fence pairing. These cases stop K for the file.
  *
  * Otherwise the returned function checks a heading and its underline.
  * A blank line clears possible generic HTML and tables. A long HTML block
@@ -399,6 +404,7 @@ function headingScope(lines: string[], frontMatter: boolean): string | ((heading
   blank[0] = 1;
   let angle = false;
   let table = false;
+  let emptyContainer = false;
   const open = new Uint8Array(LONG_HTML_ENDS.length);
   let anyOpen = false;
   const frontMatterEnd = frontMatter ? frontMatterRange(lines)?.end ?? -1 : -1;
@@ -409,6 +415,12 @@ function headingScope(lines: string[], frontMatter: boolean): string | ((heading
     if (((angle || table || anyOpen) && FENCE_SHAPE.test(line))
       || ((anyOpen || line.includes("<")) && FENCE_AFTER_MARKUP.test(line))) {
       return "a code fence may belong to HTML or a table";
+    }
+    if (emptyContainer && FENCE_SHAPE.test(line)) {
+      return "a possible code fence follows an empty list item or quotation";
+    }
+    if (index > frontMatterEnd && !emptyContainer) {
+      emptyContainer = opensEmptyContainer(line) || EMPTY_QUOTE.test(line);
     }
     const sourceLine = index + 1;
     clear[sourceLine] = angle || table || anyOpen ? 0 : 1;
