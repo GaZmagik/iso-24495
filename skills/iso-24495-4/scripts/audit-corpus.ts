@@ -35,6 +35,7 @@ import { pathFailure, writeTextFile } from "./lib/failure.ts";
 import { skippedEntryWarning } from "./lib/safe-text.ts";
 import { itemAt } from "./lib/item-at.ts";
 import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "./lib/block-doubt.ts";
+import { headingAcronymViolations } from "./lib/heading-acronym.ts";
 
 /**
  * Audits a corpus directory and prints the count of findings for each rule.
@@ -248,6 +249,8 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
   if (blocksInDoubt(text, reading)) return [];
   const prose = proseLengthFindings(text, reading);
   const fileName = options.fileName;
+  const knownAcronyms = options.knownAcronyms ?? new Set<string>();
+  const acronyms = acronymViolations(text, knownAcronyms, reading);
   // Each rule's findings are added one at a time. A rule can give one finding
   // for each word, image, heading or item, so a long document could give more
   // than a call can take as separate arguments, which threw a RangeError.
@@ -258,7 +261,7 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
     sentenceAverageFindings(prose),
     headingFindings(text, reading),
     // lucid-inspired, reimplemented; proxy choice, not a standard clause.
-    acronymViolations(text, options.knownAcronyms ?? new Set(), reading),
+    acronyms,
     // lucid-inspired, reimplemented; proxy choice, not a standard clause.
     doubletViolations(text, reading),
     // lucid-inspired, reimplemented; proxy choice, not a standard clause.
@@ -276,6 +279,9 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
     genericAltViolations(text, reading),
     provisionalLabelViolations(text, reading),
     options.markdown === true ? layoutViolations(text, fileName === undefined ? reading : { ...reading, fileName }) : [],
+    // The measured reading of clause 2c, for Markdown alone. It reads each
+    // heading again as a paragraph, with the same acronym reading as above.
+    options.markdown === true ? headingAcronymViolations(text, acronyms, copy => acronymViolations(copy, knownAcronyms, reading)) : [],
   ]) {
     appendAll(violations, findings);
   }
