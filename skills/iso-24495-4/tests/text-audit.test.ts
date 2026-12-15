@@ -240,15 +240,10 @@ describe("runCli", () => {
       writeFileSync(delimited, "---\n\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
       const control = join(project, "control.md");
       writeFileSync(control, "\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
-      const rows = (file: string, options: string[]): string[] => {
-        const output = capture();
-        expect(runCli(["bun", "audit-text-cli.ts", file, ...options, "--project-dir", project], output.writeOut, output.writeErr)).toBe(0);
-        return output.stdout.join("\n").split("\n").filter(line => line.includes("heading-acronym-undefined"));
-      };
-      expect(rows(delimited, [])).toEqual([]);
-      expect(rows(delimited, ["--no-front-matter"]).map(row => row.split(" | ")[1])).toEqual(["3"]);
-      expect(rows(control, ["--no-front-matter"]).map(row => row.split(" | ")[1])).toEqual(["2"]);
-      expect(rows(control, []).map(row => row.split(" | ")[1])).toEqual(["2"]);
+      expect(headingAcronymLines(project, delimited, [])).toEqual([]);
+      expect(headingAcronymLines(project, delimited, ["--no-front-matter"])).toEqual(["3"]);
+      expect(headingAcronymLines(project, control, ["--no-front-matter"])).toEqual(["2"]);
+      expect(headingAcronymLines(project, control, [])).toEqual(["2"]);
     } finally {
       rmSync(project, { recursive: true, force: true });
     }
@@ -889,4 +884,13 @@ function recordingFetch(requests: string[]): (url: string) => Promise<Response> 
     requests.push(url);
     return Response.json({});
   };
+}
+
+/** The lines the text audit prints a heading-acronym-undefined finding on, for one file and its options. */
+function headingAcronymLines(project: string, file: string, options: readonly string[]): string[] {
+  const output = capture();
+  expect(runCli(["bun", "audit-text-cli.ts", file, ...options, "--project-dir", project], output.writeOut, output.writeErr)).toBe(0);
+  return output.stdout.join("\n").split("\n")
+    .filter(line => line.includes("heading-acronym-undefined"))
+    .map(row => row.split(" | ")[1] ?? "");
 }

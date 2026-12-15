@@ -111,14 +111,11 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     const text = `---\ntitle: Probe\nbody: |\n${fenced}---\n\n${OPENING}## Configure CORS headers\n\nText.\n`;
     expect(blocksInDoubt(text)).toBe(true);
     expect(blocksInDoubt(text, { frontMatter: false })).toBe(false);
-    const reported = (reading: { frontMatter?: boolean }): number =>
-      auditText(text, { markdown: true, ...reading }).filter(finding => finding.rule === HEADING_ACRONYM_RULE).length;
-    expect(reported({})).toBe(0);
-    expect(reported({ frontMatter: false })).toBe(1);
+    expect(fires(text)).toHaveLength(0);
+    expect(auditText(text, { markdown: true, frontMatter: false }).filter(finding => finding.rule === HEADING_ACRONYM_RULE)).toHaveLength(1);
     // Called on its own, the rule sets the document aside by the reading it is given.
-    const asText = (copy: string): Violation[] => auditText(copy, { frontMatter: false }).filter(finding => finding.rule === "acronym-undefined");
-    expect(headingAcronymViolations(text, [], asText)).toEqual([]);
-    expect(headingAcronymViolations(text, [], asText, { frontMatter: false }).map(finding => finding.line)).toEqual([13]);
+    expect(headingAcronymViolations(text, [], proseAsText)).toEqual([]);
+    expect(headingAcronymViolations(text, [], proseAsText, { frontMatter: false }).map(finding => finding.line)).toEqual([13]);
   });
 
   test("two headings give one finding each, in document order", () => {
@@ -366,3 +363,8 @@ describe("the rule's own entry point", () => {
     expect(headingAcronymViolations(text, [{ rule: "acronym-undefined", line: 7, detail: "define acronym \"CORS\" on first use" }], proseReading)).toEqual([]);
   });
 });
+
+/** The acronym-undefined findings for a text whose front matter is read as text. */
+function proseAsText(text: string): Violation[] {
+  return auditText(text, { frontMatter: false }).filter(finding => finding.rule === "acronym-undefined");
+}
