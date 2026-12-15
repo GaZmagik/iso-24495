@@ -164,6 +164,10 @@ const WITNESSES: ReadonlyArray<{ name: string; text: string; shown: string[]; re
   // B2: a link, option and closing pre tag each open an HTML block that takes the first fence.
   { name: "B2 link tag after prose", text: "# Guide\n\nProse.\n<link href=\"/style.css\">\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
   { name: "B2 option tag after prose", text: "# Guide\n\nProse.\n<option>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  { name: "B2 optgroup tag after prose", text: "# Guide\n\nProse.\n<optgroup>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  { name: "B2 menuitem tag after prose", text: "# Guide\n\nProse.\n<menuitem>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
+  // A blank line ends the quotation, so the span opens an HTML block that takes the first fence.
+  { name: "B2 span after a quotation and a blank line", text: "# Guide\n\n> Prose.\n\n<span>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
   { name: "B2 closing pre tag alone", text: "# Guide\n\n</pre>\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
   { name: "B2 guarded link variant", text: "# Guide\n\n<!-- c -->~~~\n\nProse.\n<link href=\"/style.css\">\n~~~\n\n~~~\n\n## See also\n", shown: ["Guide"], report: "opening-version-date:1" },
   // B2: a link definition holds a paragraph, so the span cannot open an HTML block and the fences pair.
