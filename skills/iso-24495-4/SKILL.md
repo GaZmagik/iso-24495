@@ -2,7 +2,7 @@
 name: iso-24495-4
 description: Provisional task skill for organisational plain language implementation (based on ISO/CD 24495-4, committee draft). Activates for plain language gap analysis, policy drafting, review workflow design, and organisational readiness for the future published standard. Does not activate for ordinary writing, rewriting, or reviewing of individual documents.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
   iso-standard: "ISO/CD 24495-4"
   iso-status: "committee-draft"
 ---
@@ -34,6 +34,7 @@ Run the four steps in order. Each feeds the next.
    - This detects the *system*: policy, review workflow, automated checks, training, glossary. It reads presence only; you evaluate the quality of what it finds.
 2. **Audit the document corpus (secondary):**
    - Run `bun scripts/audit-corpus-cli.ts <corpus-dir> --json findings.json`.
+   - Read any heading numbering abstentions in `numberingSetAside` and the effects of project declarations in `declared`.
    - Output feeds the **Measurement dimension only**, as evidence of what the system produces. Text quality alone never raises a maturity level: excellent text can come from one unsupported expert, and flawed text can coexist with a strong process that is catching it.
 3. **Interview the human (3 to 5 questions maximum):**
    - Use `references/interview-guide.md`. Ask only what the file system cannot show (leadership, culture, training delivery). Record answers in the `answers.json` structure and cite evidence for each `true`.
