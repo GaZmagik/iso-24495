@@ -74,6 +74,35 @@ describe("a fence inside a generic HTML block ends with the block", () => {
     }
   });
 
+  // Pull request 108 review, blocker 3. On the first line no paragraph is
+  // open, so a tag alone there starts the seventh kind of block.
+  const body = "~~~\n\n~~~\n## See also\n";
+  const firstLine: Record<string, string> = {
+    "a custom tag, as the review found": "<manual-card>\n" + body,
+    "a span": "<span>\n" + body,
+    "an end tag": "</manual-card>\n" + body,
+    "a tag with attributes": "<manual-card class=\"x\" data-a='1'>\n" + body,
+    "a tag straight after front matter": "---\ntitle: x\n---\n<manual-card>\n" + body,
+    "a tag in a quotation": "> <manual-card>\n> ~~~\n>\n> ~~~\n> ## See also\n",
+    "a tag in a list item": "- <manual-card>\n  ~~~\n\n  ~~~\n  ## See also\n",
+  };
+  for (const [name, text] of Object.entries(firstLine)) {
+    test(`${name} on the first line starts a block, so the heading below is code`, () => {
+      for (const mode of MODES) {
+        expect(structure(text, mode).allHeadings.map(heading => heading.text)).not.toContain("See also");
+        expect(structure(text, mode).code.map(block => block.text)).toContain("## See also");
+      }
+      expect(newHeadings(text)).not.toContain("See also");
+      for (const found of findings(text)) {
+        expect(found.filter(finding => finding.startsWith("empty-signpost"))).toEqual([]);
+      }
+    });
+  }
+
+  test("a tag below a paragraph on the first line still continues that paragraph", () => {
+    expect(headingTexts("Text\n<manual-card>\n" + body)).toContain("See also");
+  });
+
   test("the second fence opens the code block a renderer shows", () => {
     expect(structure("<div>\n~~~\n\n~~~\n\n## See also\n").code).toEqual([{ line: 2, text: "" }, { line: 4, text: "\n## See also" }]);
   });

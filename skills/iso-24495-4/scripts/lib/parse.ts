@@ -572,7 +572,9 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // The last line that left a paragraph open for CommonMark although this
   // reading opened none: a link definition or an alert label. A seventh-kind
   // HTML tag on the next line continues that paragraph.
-  let textAbove = -1;
+  // Null before any such line. A number would match the line before the
+  // first, and keep the first line from starting a block.
+  let textAbove: number | null = null;
   // The indented code block being read, the index of its last line and the
   // containers it sits in. Blank lines between two of its lines belong to it.
   let indented: { block: CodeBlock; last: number; depth: number } | null = null;
