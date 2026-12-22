@@ -43,7 +43,9 @@ function rootHeadings(text: string): string[] {
 
 /** Expects the text to be set aside, with front matter read and without. */
 function setAsideInBothModes(text: string): void {
-  setAsideInBothModes(text);
+  for (const mode of MODES) {
+    expect(blocksInDoubt(text, mode)).toBe(true);
+  }
 }
 
 describe("a fence inside a generic HTML block ends with the block", () => {
