@@ -381,8 +381,9 @@ describe("a list item with nothing after its marker", () => {
 
   test("text short of the item's column stands outside it, as the empty item holds no paragraph", () => {
     expect(rootHeadings(guide + "-\n x\n\n  ## A\n")).toEqual(["Guide", "A"]);
-    expect(structure(guide + "-\n x\n").paragraphs.map(block => block.lines)).toEqual([[""], ["x"]]);
-    expect(structure(guide + "1.\n  x\n").paragraphs.map(block => block.lines)).toEqual([[""], ["x"]]);
+    expect(structure(guide + "-\n x\n").paragraphs).toEqual([{ line: 4, lines: ["x"] }]);
+    expect(structure(guide + "1.\n  x\n").paragraphs).toEqual([{ line: 4, lines: ["x"] }]);
+    expect(readDocument(guide + "-\n x\n").lines).toEqual(["# Guide", "", "", "x", ""]);
   });
 
   test("text after a marker with only spaces or a tab after it stays in the item, as before", () => {

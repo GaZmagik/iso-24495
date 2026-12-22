@@ -721,8 +721,17 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // counted as before, and the lazy reading keeps text the renderers put
     // in the item, such as "  x" below "-" and a tab, inside it.
     const innermost = stack.at(-1);
-    const lazy = !allMatched && paragraph !== null && !startsAnyBlock(rest)
-      && !(innermost?.kind === "item" && innermost.empty && innermost.bare);
+    const insideEmptyItem = innermost?.kind === "item" && innermost.empty && innermost.bare;
+    const continues = !allMatched && paragraph !== null && !startsAnyBlock(rest);
+    if (continues && insideEmptyItem && paragraph !== null) {
+      // The paragraph this line would have continued is the empty one the
+      // marker line opened. It is no paragraph for CommonMark, so it goes, and
+      // its line reads as empty, as it did when the line joined it.
+      paragraphs.splice(paragraphs.indexOf(paragraph), 1);
+      readable[paragraph.line - 1] = "";
+      markup[paragraph.line - 1] = "";
+    }
+    const lazy = continues && !insideEmptyItem;
     let openedQuote = false;
     // Whether this line opened a quotation or list item, which closes any paragraph above.
     let openedContainer = false;
