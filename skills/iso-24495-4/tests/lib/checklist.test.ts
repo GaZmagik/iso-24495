@@ -1366,7 +1366,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASU
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
-  "2c": ["7a4d4e6a4ea482db", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
+  "2c": ["fc6360db297030ed", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "d0202b2e786d8f7a", "e17423b249351bc2", "a6b69ff98e9a3999", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],

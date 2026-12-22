@@ -122,9 +122,9 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     }
   });
 
-  // Only a heading of level 2 to 6 can receive a finding, but every line above
-  // it is read as evidence: the title, any other level-1 heading, and a
-  // heading whose first line stops it all count as an explanation of the key.
+  // A level-1 heading is read again as a paragraph, so the prose reading
+  // reports a key it uses first there, and no later heading gets that key. A
+  // heading its first line stops is copied as it is, so it does not.
   test("a level-1 heading is read again, so a key it uses first is reported in no later heading, unlike a heading its first line stops", () => {
     const below = "## Test the CORS rules\n\nText.\n";
     expect(keys(`# CORS guide\n\nThis guide sets up the service.\n\n${below}`)).toEqual([]);
@@ -134,6 +134,9 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys(`${OPENING}> ## Configure CORS headers\n\nText.\n\n${below}`)).toEqual(["CORS"]);
   });
 
+  // Only a heading of level 2 to 6 can receive a finding, but every line above
+  // it is read as evidence: the title, any other level-1 heading, and a
+  // heading whose first line stops it all count as an explanation of the key.
   test("a heading that cannot be reported still explains a key for a heading below it", () => {
     const below = "## Configure CORS headers\n\nText.\n";
     const above = [
