@@ -29,15 +29,15 @@ const CLAUSES_PER_ITEM = [1, 3, 2, 1, 2, 3, 1, 4, 3, 3, 1, 3, 2, 2, 6, 3, 2, 2, 
 
 /** How many clauses are in each state today. Moving a clause from one state to another changes this. */
 const STATE_TALLY: Readonly<Record<ClauseState, number>> = {
-  "fault": 27,
+  "fault": 28,
   "advisory": 1,
-  "not-read": 28,
+  "not-read": 27,
   "needs-two-versions": 7,
   "not-checkable": 1,
 };
 
 /** How many clauses are in the fault state, each of which the option sweep reads. */
-const FAULT_CLAUSES = 27;
+const FAULT_CLAUSES = 28;
 
 /** The limit 20a and 23b share on what the comparison reads, because one check reads both. */
 const UNITS_READ_LIMIT = "It reads the sentences of paragraphs, list items, quotations, table cells and headings, the contents of code blocks, and the alternative text of Markdown images. "
@@ -70,7 +70,20 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
   },
   { id: "2a", demand: "Each heading states its section's message, or is a name its genre expects.", state: "not-read", checks: [], needs: [], limits: [] },
   { id: "2b", demand: "No heading uses wordplay.", state: "not-read", checks: [], needs: [], limits: [] },
-  { id: "2c", demand: "No heading uses a term the document has not yet explained.", state: "not-read", checks: [], needs: [], limits: [] },
+  {
+    id: "2c", demand: "No heading uses a term the document has not yet explained.", state: "fault",
+    checks: [{ rule: "heading-acronym-undefined", kind: "offline" }], needs: ["markdown"],
+    limits: [
+      "It looks for acronyms rather than other terms a reader may find hard, so `## Configure the sharding rules` can go unreported. It can report a word of 2 to 4 capitals, as the audit reads the heading, in a Markdown heading of level 2 to 6. A level-1 heading, such as `# Configure CORS headers`, and a word the audit reads as 5 or more capitals, such as `CORSX`, can go unreported. An HTML comment inside a word splits it for the audit, so `CORS` in `## Configure CORS<!--split-->X headers` can be reported. It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations and skip others, such as `> ## Configure CORS headers` and `- ## Configure CORS headers`. A `##` heading continuing a list item can be reported two or three spaces in, and skipped four spaces in. An underlined heading in a quotation can be reported four spaces in, and skipped two spaces in. An acronym written with dots, such as `C.O.R.S.`, can go unreported.",
+      "It flags some names written in capitals as acronyms, such as `TODO`, `PHP` and `AMD`, as in `## Recent changes and TODO` or `## Install the PHP Mailer`. Its finding says that some flagged words are names, and that a name can be left as it is.",
+      "It can report an acronym on its shipped list of 1342 and can miss others, such as `PVC` in `## Cut the PVC pipes` and `NFT` in `## Mint an NFT today`.",
+      "An acronym that the `acronym-undefined` rule reports anywhere in the document, even below the heading, can go unreported in a heading, as with `The CORS rules apply` below `## Configure CORS headers`. A heading the rule skips can still take an acronym's first use, as `# CORS guide` can, and then a later heading using it can go unreported.",
+      "It can count an acronym as explained by earlier text that spells it out, including code, front matter and headings it skips. It can accept words that spell the acronym without meaning it, so `Cats Often Run Sideways (CORS)` in code can count. A bare expansion such as `Cross Origin Resource Sharing` can count in an earlier heading, but in a paragraph it can leave the warning. `Cross Origin Resource Sharing (CORS)` in a paragraph can count, and so can `CORS: Cross Origin Resource Sharing` in code.",
+      "It passes over some headings to avoid false warnings, so it can miss an acronym in a heading. It can pass over `## CORS`, a heading of one word, and `## Origin rules (CORS)`, where the acronym follows an opening round bracket. It can pass over a heading whose own words spell the acronym, as in `## Cats Often Run Sideways CORS rules`. It can also pass over two acronyms, as in `## CORS and WAF setup`, or an acronym before a colon, as in `## CORS: allowed origins`. It can pass over a slash list item, as in `## Origins / CORS`, a name before the acronym, as in `## Acme CORS`, a badge on a heading's first line, or a set of three or more headings of one level that end alike after a dash.",
+      "It was measured once on 63 warnings sampled from public READMEs and contributing guides. Of the 44 it kept, 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent. Every right warning concerned an acronym its readers would know. A project's own list in `.iso-24495-4/acronyms.json` can stop an acronym being reported. The measurement used an empty project list, so how a list changes the figure is unmeasured.",
+      "It can set a whole document aside, as when `## QZX (Quick Zone Xfer) notes` explains an acronym that the `acronym-undefined` rule reports below it, in `The QZX tool runs daily.`",
+    ],
+  },
   {
     id: "3a", demand: "A document with 6 or more sections carries a table of contents.", state: "fault",
     checks: [{ rule: "contents-list", kind: "offline" }], needs: ["markdown"],
@@ -377,6 +390,9 @@ const FIVE_SECTIONS = sections(["One", "Two", "Three", "Four", "Five"]);
 /** Four level-2 sections. */
 const FOUR_SECTIONS = sections(["One", "Two", "Three", "Four"]);
 
+/** The fence of a fenced code block, which a template literal cannot hold as written. */
+const CODE_FENCE = "```";
+
 /** A title and a version, so that a specimen built on it raises no edition advisory. */
 const GUIDE_OPENING = "# Guide\n\nVersion: 1.0\n\n";
 
@@ -432,6 +448,11 @@ function adjacentAlert(kind: string, first: number): string {
   return `This ${kind} alert follows the ${kind} alert on line ${first} with only blank lines between. If the two serve one purpose, merge them into one alert.`;
 }
 
+/** The heading-acronym-undefined finding for a key, as the heading writes it. */
+function headingAcronym(key: string): string {
+  return `heading uses "${key}" before the document explains it. Some words this check flags are names, not acronyms; when it was measured, about 86 in 100 of its warnings were right. If "${key}" is a name, leave it.`;
+}
+
 /** The empty-signpost finding for a heading with this wording. */
 function emptySignpost(wording: string): string {
   return `The "${wording}" heading has nothing beneath it. List where else to go beneath it, or remove the heading when nothing else exists.`;
@@ -465,6 +486,7 @@ const ONE_SENTENCE_DROPPED: ClauseSpecimen = { before: "Close the valve. Open th
 /** A specimen for each clause that names a check, keyed by the clause. */
 const SPECIMENS: Readonly<Record<string, ClauseSpecimen>> = {
   "1a": { text: "# Title\n\n##### Too deep\n\nText.\n", reasons: { "heading-depth": [HEADING_FIVE] } },
+  "2c": { text: `${GUIDE_OPENING}Fit the valve.\n\n## Configure CORS headers\n\nSet the allowed origins.\n`, reasons: { "heading-acronym-undefined": [headingAcronym("CORS")] } },
   "3a": { text: SIX_SECTION_GUIDE, reasons: { "contents-list": [NO_CONTENTS] } },
   "3b": { text: `${GUIDE_OPENING}## Contents\n\n- [Wrong](#one)\n\n${SIX_SECTIONS}`, reasons: { "contents-list": [CONTENTS_WORDING] } },
   "4a": { text: NUMBERED_GUIDE, reasons: { "uncited-numbering": [NUMBERED_QUESTION] } },
@@ -628,6 +650,45 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "1a", limit: 1, check: "heading-depth", text: "# Title\n\n## First\n\n### Second\n\n#### Third\n", found: [], control: { from: "#### Third", to: "##### Third", found: [HEADING_FIVE] } },
   { clause: "1a", limit: 1, check: "heading-depth", text: "# Title\n\n<h5>Deep</h5>\n", found: [], control: { from: "<h5>Deep</h5>", to: "##### Deep", found: [HEADING_FIVE] } },
   { clause: "1a", limit: 1, check: "heading-depth", text: "# Title\n\n<div>\n##### Deep\n</div>\n", found: [HEADING_FIVE], control: { from: "##### Deep", to: "Deep", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure the sharding rules\n\nText.\n`, found: [], control: { from: "the sharding", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}> ## Configure CORS headers\n\nText.\n`, found: [], control: { from: "> ## Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- ## Configure CORS headers\n\nText.\n`, found: [], control: { from: "- ## Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  Configure CORS headers\n  ----------------------\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "- Intro\n\n  Configure", to: "- Configure", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  ## Configure CORS headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "- Intro\n\n  ## Configure", to: "- ## Configure", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  - Sub\n\n    > Configure CORS headers\n    > ---\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "  - Sub\n\n    > Configure CORS headers\n    > ---", to: "  > Configure CORS headers\n  > ---", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}# Configure CORS headers\n\nText.\n`, found: [], control: { from: "# Configure", to: "## Configure", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure CORSX headers\n\nText.\n`, found: [], control: { from: "CORSX", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure CORS<!--split-->X headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "<!--split-->", to: "", found: [] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}- Intro\n\n  - Sub\n\n    ## Configure CORS headers\n\nText.\n`, found: [], control: { from: "  - Sub\n\n    ## Configure", to: "  ## Configure", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 1, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure C.O.R.S. headers\n\nText.\n`, found: [], control: { from: "C.O.R.S.", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 2, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Recent changes and TODO\n\nText.\n`, found: [headingAcronym("TODO")], control: { from: "TODO", to: "Todo", found: [] } },
+  { clause: "2c", limit: 2, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Install the PHP Mailer\n\nText.\n`, found: [headingAcronym("PHP")], control: { from: "PHP", to: "Php", found: [] } },
+  { clause: "2c", limit: 2, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Support for AMD cards\n\nText.\n`, found: [headingAcronym("AMD")], control: { from: "AMD", to: "Amd", found: [] } },
+  { clause: "2c", limit: 3, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Cut the PVC pipes\n\nText.\n`, found: [], control: { from: "PVC", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 3, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Mint an NFT today\n\nText.\n`, found: [], control: { from: "NFT", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 4, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Configure CORS headers\n\nThe CORS rules apply to every request.\n`, found: [], control: { from: "The CORS rules", to: "The rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 4, check: "heading-acronym-undefined", text: "# CORS guide\n\nVersion: 1.0\n\n## Configure CORS headers\n\nText.\n", found: [], control: { from: "# CORS guide", to: "# Origin guide", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}${CODE_FENCE}\nCross Origin Resource Sharing (CORS)\n${CODE_FENCE}\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Cross Origin Resource Sharing (CORS)", to: "browser rules (CORS)", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}${CODE_FENCE}\nCORS: Cross Origin Resource Sharing\n${CODE_FENCE}\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Cross Origin Resource Sharing", to: "the browser rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}${CODE_FENCE}\nCats Often Run Sideways (CORS)\n${CODE_FENCE}\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Cats Often Run Sideways", to: "browser rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Cross Origin Resource Sharing\n\nText.\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Resource Sharing", to: "Rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Cross Origin Resource Sharing CORS rules\n\nText.\n`, found: [], control: { from: "Resource Sharing ", to: "", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}Browsers apply Cross Origin Resource Sharing (CORS) to scripts.\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Cross Origin Resource Sharing (CORS)", to: "the rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: "# Cross Origin Resource Sharing\n\nVersion: 1.0\n\n## Configure CORS headers\n\nText.\n", found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n${GUIDE_OPENING}## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "Resource Sharing\n", to: "Resource Sharing (CORS)\n", found: [] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS\n\nText.\n`, found: [], control: { from: "## CORS", to: "## CORS setup", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Origin rules (CORS)\n\nText.\n`, found: [], control: { from: "(CORS)", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS and WAF setup\n\nText.\n`, found: [], control: { from: " and WAF", to: "", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS: allowed origins\n\nText.\n`, found: [], control: { from: "CORS:", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Fixing the error CORS: blocked\n\nText.\n`, found: [], control: { from: "CORS:", to: "CORS", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Origins / CORS\n\nText.\n`, found: [], control: { from: "Origins / CORS", to: "Origins / CORS rules", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Acme CORS\n\nText.\n`, found: [], control: { from: "Acme", to: "Enable", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## [![CORS](https://example.org/b.svg)](https://example.org) Status\n\nText.\n`, found: [], control: { from: "[![CORS](https://example.org/b.svg)](https://example.org)", to: "[CORS](https://example.org)", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Cats Often Run Sideways CORS rules\n\nText.\n`, found: [], control: { from: "Sideways", to: "Fast", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Council for the Oversight of Rail Services CORS rules\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "for the Oversight", to: "for Oversight", found: [] } },
+  { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS rules - Plugin\n\nText.\n\n## Cache rules - Plugin\n\nText.\n\n## Mail rules - Plugin\n\nText.\n`, found: [], control: { from: "Mail rules - Plugin", to: "Mail rules - Theme", found: [headingAcronym("CORS")] } },
+  { clause: "2c", limit: 8, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## QZX (Quick Zone Xfer) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: " (Quick Zone Xfer)", to: "", found: [headingAcronym("CORS")] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}${FIVE_SECTIONS}`, found: [], control: { from: "## Five\n\nText.\n", to: "## Five\n\nText.\n\n## Six\n\nText.\n", found: [NO_CONTENTS] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}> ## Quoted\n\n${FIVE_SECTIONS}`, found: [], control: { from: "> ## Quoted", to: "## Quoted", found: [NO_CONTENTS] } },
   { clause: "3a", limit: 1, check: "contents-list", text: `${GUIDE_OPENING}- ## Listed\n\n${FIVE_SECTIONS}`, found: [], control: { from: "- ## Listed", to: "## Listed", found: [NO_CONTENTS] } },
@@ -1258,6 +1319,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
  */
 const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "1a": [4],
+  "2c": [11, 3, 2, 2, 9, 11, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
   "4a": [11, 13, 10, 2],
@@ -1290,6 +1352,9 @@ const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
 /** The test that shows the last limit of 20b and of 23a, which compares versions too large to weigh. */
 const WEIGHING_TEST = "past the weighing limit, the comparison pairs nothing, reads no table, lists no value and says so";
 
+/** The test that shows 2c's last limit, which states the measured figure the finding rounds. */
+const MEASURE_TEST = "2c states the figure its finding rounds to about 86 in 100, and the project's own list silences it";
+
 /** The test that shows 15a's second limit, which runs both audits and reads what they print. */
 const PRINT_TEST = "both audits print a missing title offline and before an optional send";
 
@@ -1298,7 +1363,7 @@ const PRINT_TEST = "both audits print a missing title offline and before an opti
  * clause and limit number, with the name of that test. Each has no limit
  * specimen.
  */
-const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "15a.2": PRINT_TEST, "20b.4": WEIGHING_TEST, "23a.5": WEIGHING_TEST };
+const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASURE_TEST, "15a.2": PRINT_TEST, "20b.4": WEIGHING_TEST, "23a.5": WEIGHING_TEST };
 
 /**
  * A digest of the limit specimens that back each limit, keyed by clause,
@@ -1308,6 +1373,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "15a.2": PRIN
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
+  "2c": ["e8252c8845b51761", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "65684bfce883ea6e", "a5a1996a5c3c525f", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],
@@ -1340,6 +1406,7 @@ const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
 /** A digest of each clause specimen, text and reasons, keyed by the clause, as `digestOf` writes it. */
 const SPECIMEN_DIGESTS: Readonly<Record<string, string>> = {
   "1a": "634f9b7d0d8339ae",
+  "2c": "2e4e74fc073543e7",
   "3a": "05deb1c41fc09209",
   "3b": "2b287cac5742b449",
   "4a": "941962d6b26fa474",
@@ -2018,8 +2085,8 @@ describe("the Part 5 checklist clause registry", () => {
   });
 
   // What this sweep establishes: each of the 12 sweeps runs the audit over
-  // one folder with its option and without it. For each of the 27 fault
-  // clauses, 324 cells, it compares the two runs on that clause's own
+  // one folder with its option and without it. For each of the 28 fault
+  // clauses, 336 cells, it compares the two runs on that clause's own
   // specimen, as written and behind front matter, each as a .md file and a
   // .txt file. A cell changes when one run names a check of the clause on
   // one of those four files and the other does not, or when an offline
@@ -2177,6 +2244,18 @@ describe("the Part 5 checklist clause registry", () => {
     expect([comparison.weighed, comparison.rewritten.length, comparison.tables.length, comparison.values.length, comparison.dropped.length]).toEqual([false, 0, 0, 0, 2_500]);
     const control = compareVersions("Close the valve 5 times.\n\n".repeat(1_000), "Close the valve now please.\n\n".repeat(1_000), null);
     expect([control.weighed, control.rewritten.length, control.values.length, control.dropped.length]).toEqual([true, 1_000, 1_000, 0]);
+  });
+
+  test(MEASURE_TEST, () => {
+    const limit = CLAUSES.find(clause => clause.id === "2c")?.limits[6] ?? "";
+    expect(limit).toContain("Of the 44 it kept, 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent.");
+    expect(Math.round(38 / 44 * 1000) / 10).toBe(86.4);
+    expect(Math.round(38 / 44 * 100)).toBe(86);
+    expect(headingAcronym("CORS")).toContain("about 86 in 100 of its warnings were right");
+    const text = SPECIMENS["2c"]?.text ?? "";
+    for (const [known, expected] of [[new Set<string>(), [headingAcronym("CORS")]], [new Set(["CORS"]), []]] as const) {
+      expect(auditText(text, { markdown: true, knownAcronyms: known }).filter(finding => finding.rule === "heading-acronym-undefined").map(finding => finding.detail)).toEqual([...expected]);
+    }
   });
 
   test(PRINT_TEST, async () => {
