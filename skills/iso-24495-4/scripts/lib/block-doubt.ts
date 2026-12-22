@@ -142,18 +142,15 @@ function afterFirstMarkupEnd(line: string): number {
  */
 function afterContainerMarks(line: string): number {
   let at = 0;
-  for (;;) {
+  let mark: string | undefined = "";
+  while (mark !== undefined) {
+    at += mark.length;
     while (line[at] === " " || line[at] === "\t") {
       at++;
     }
-    if (line[at] === ">") {
-      at++;
-      continue;
-    }
-    const marker = /^(?:[-+*]|\d{1,9}[.)])(?=[ \t])/.exec(line.slice(at, at + 11))?.[0];
-    if (marker === undefined) return at;
-    at += marker.length;
+    mark = line[at] === ">" ? ">" : /^(?:[-+*]|\d{1,9}[.)])(?=[ \t])/.exec(line.slice(at, at + 11))?.[0];
   }
+  return at;
 }
 
 /** One raw element tag, with the index of its line. */

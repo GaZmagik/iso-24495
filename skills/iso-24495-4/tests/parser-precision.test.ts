@@ -392,6 +392,8 @@ describe("an HTML tag in a tail, whose attribute holds what looks like markup", 
     "a tag in a quotation": "> <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
     "a tag in a list item": "- <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
     "a less-than that opens no tag": "<!-- Operator note -->a < !-- b",
+    "a space after the equals sign": "<!-- Operator note --><a href=\"notes.md\" title= \"<!--\">here</a>",
+    "spaces around the equals sign": "<!-- Operator note --><a href=\"notes.md\" title = \"<!--\">here</a>",
   };
   for (const [name, line] of Object.entries(shown)) {
     test(`${name} hides nothing below it`, () => {
@@ -488,6 +490,7 @@ describe("an element in a tail that hides its words", () => {
     "an audio element": "<audio>Stock code FX9</audio>",
     "a canvas": "<canvas>Stock code FX9</canvas>",
     "a script holding what looks like an end tag": "<script>a = \"</span>\"; Stock code FX9</script>",
+    "a hidden span holding a less-than that opens no tag": "<span hidden>1 < 2 Stock code FX9</span>",
   };
   for (const [name, element] of Object.entries(hidden)) {
     test(`${name} sends none of its words to Jev`, () => {
@@ -577,6 +580,7 @@ describe("an element in a tail that hides its words", () => {
   // file is set aside rather than guessed at.
   const unsure: Record<string, string> = {
     "a hidden span left open": "<span hidden>Stock code FX9",
+    "a hidden span left open, holding a less-than that opens no tag": "<span hidden>1 < 2 Stock code FX9",
     "a hidden span closed on a later line": "<span hidden>Stock code\nFX9</span>",
     "a script left open": "<script>Stock code FX9",
     "a closed details element": "<details><summary>More</summary>Stock code FX9</details>",
