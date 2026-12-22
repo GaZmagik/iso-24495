@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { compareVersions } from "../scripts/lib/restructure.ts";
 import { designFindings, openingSection } from "../scripts/lib/design-checks.ts";
 import { planDocument } from "../scripts/lib/jev/engine.ts";
+import { selectDocuments } from "../scripts/lib/jev/audit.ts";
 import { blocksInDoubt } from "../scripts/lib/block-doubt.ts";
 import { readDocument, structure } from "../scripts/lib/parse.ts";
 
@@ -37,6 +39,11 @@ function newHeadings(text: string): string[] {
 /** The wording of each heading outside every list and quotation. */
 function rootHeadings(text: string): string[] {
   return structure(text).headings.map(heading => heading.text);
+}
+
+/** Expects the text to be set aside, with front matter read and without. */
+function setAsideInBothModes(text: string): void {
+  setAsideInBothModes(text);
 }
 
 describe("a fence inside a generic HTML block ends with the block", () => {
@@ -257,10 +264,8 @@ describe("the text after a comment, instruction, declaration or CDATA section on
     }
   });
 
-  test("an HTML image in a tail is still an image, so its missing text is reported", () => {
-    for (const found of findings(guide + "<!-- c --><img src=\"logo.png\">\n")) {
-      expect(found).toContain("image-alt:3");
-    }
+  test("an HTML image in a tail is a tag, so the file is set aside", () => {
+    setAsideInBothModes(guide + "<!-- c --><img src=\"logo.png\">\n");
   });
 
   test("a tail of spaces leaves the next line to start a heading", () => {
@@ -305,10 +310,8 @@ describe("the text after a comment, instruction, declaration or CDATA section on
     expect(readDocument(guide + "<?first>\n<?second\n?>\n").lines.slice(3, 5)).toEqual(["", ""]);
   });
 
-  test("an abrupt comment in a tail is closed, so the words after it are read", () => {
-    for (const found of findings(guide + "<!-- a --> Fine. <!--> The supplier shall comply with the terms.\n")) {
-      expect(found).toContain("legalese:3");
-    }
+  test("a further comment in a tail, even an abrupt one, sets the file aside", () => {
+    setAsideInBothModes(guide + "<!-- a --> Fine. <!--> The supplier shall comply with the terms.\n");
   });
 
   test("an unfinished tag in an ordinary paragraph is text, so its words are read", () => {
@@ -372,13 +375,15 @@ describe("the text after a comment, instruction, declaration or CDATA section on
   });
 });
 
-describe("an HTML tag in a tail, whose attribute holds what looks like markup", () => {
-  // A browser reads a tag's attributes before anything else, so "<!--" in
-  // one opens no comment. Both renderers, seen in Chromium, show the heading
-  // and both links below each of these lines, and Bun shows the table.
-  const after = "\n\n## See also\n\nRead [here](manual.md).\n\n| | Torque |\n| --- | --- |\n| bolt | 20 Nm |\n";
+describe("a tag in a tail, which sets the file aside", () => {
+  // A browser can hide or show the words after such a tag in many ways: a
+  // hidden attribute, a style, a stylesheet, an SVG element, or an attribute
+  // whose value looks like markup. The parser does not follow them, so any
+  // tag or further markup in a tail sets the file aside. These are the round 2
+  // specimens, each now set aside.
   const title = "# Workshop handbook\n\n";
-  const shown: Record<string, string> = {
+  const after = "\n\n## See also\n\nRead [here](manual.md).\n";
+  const attributes: Record<string, string> = {
     "a comment opener in double quotes": "<!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
     "a comment opener in single quotes": "<!-- Operator note --><a href='notes.md' title='<!--'>here</a>",
     "a comment opener unquoted": "<!-- Operator note --><a href=notes.md title=<!-->here</a>",
@@ -391,86 +396,20 @@ describe("an HTML tag in a tail, whose attribute holds what looks like markup", 
     "a tag after a CDATA section": "<![CDATA[x]]><a href=\"notes.md\" title=\"<!--\">here</a>",
     "a tag in a quotation": "> <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
     "a tag in a list item": "- <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
-    "a less-than that opens no tag": "<!-- Operator note -->a < !-- b",
     "a space after the equals sign": "<!-- Operator note --><a href=\"notes.md\" title= \"<!--\">here</a>",
     "spaces around the equals sign": "<!-- Operator note --><a href=\"notes.md\" title = \"<!--\">here</a>",
     "a textarea holding a comment opener": "<!-- Operator note --><textarea><!--</textarea>",
     "an xmp element holding a comment opener": "<!-- Operator note --><xmp><!--</xmp>",
-  };
-  for (const [name, line] of Object.entries(shown)) {
-    test(`${name} hides nothing below it`, () => {
-      const text = title + line + after;
-      expect(headingTexts(text)).toContain("See also");
-      expect(newHeadings(text)).toContain("See also");
-      for (const found of findings(text)) {
-        expect(found).toContain("link-text:7");
-        expect(found).toContain("table-header:9");
-      }
-      expect(blocksInDoubt(text)).toBe(false);
-    });
-  }
-
-  test("over several lines, a comment's closing line reads its tag the same way", () => {
-    const text = title + "<!--\nnote\n--><a href=\"notes.md\" title=\"<!--\">here</a>" + after;
-    expect(headingTexts(text)).toContain("See also");
-    for (const found of findings(text)) {
-      expect(found).toContain("link-text:9");
-    }
-  });
-
-  test("the link the tag makes is still reported, as before", () => {
-    for (const found of findings(title + shown["a comment opener in double quotes"] + after)) {
-      expect(found).toContain("link-text:3");
-    }
-  });
-
-  // A real comment opened after the tag, or after a less-than that is no
-  // tag, still hides the rest, as Chromium shows.
-  const hidden: Record<string, string> = {
     "a comment opened after the tag": "<!-- Operator note --><a href=\"notes.md\">here</a><!-- open",
     "a comment opened after a bare less-than": "<!-- Operator note -->1 < 2 <!-- open",
-  };
-  for (const [name, line] of Object.entries(hidden)) {
-    test(`${name} still hides the rest`, () => {
-      expect(headingTexts(title + line + after)).not.toContain("See also");
-    });
-  }
-
-  // A tag still open at the end of the line runs into the HTML a renderer
-  // writes next, so a browser can hide or join what follows. Such a file is
-  // set aside rather than guessed at.
-  const runsOn: Record<string, string> = {
     "a quote left open": "<!-- Operator note --><a href=\"notes.md\" title=\"<!--",
     "a single quote left open": "<!-- Operator note --><a href='notes.md",
     "a tag left open": "<!-- Operator note --><a href=\"notes.md\"",
     "a tag left open after an instruction": "<?x?><span",
     "a tag left open after a CDATA section": "<![CDATA[x]]><span class=x",
   };
-  for (const [name, line] of Object.entries(runsOn)) {
-    test(`${name} after the markup sets the file aside`, () => {
-      expect(blocksInDoubt(title + line + after)).toBe(true);
-      expect(blocksInDoubt(title + line + after, { frontMatter: false })).toBe(true);
-    });
-  }
-
-  test("a tag left open in an ordinary paragraph does not set the file aside", () => {
-    expect(blocksInDoubt(title + "Compare a <b The supplier shall comply.\n")).toBe(false);
-    // A renderer writes a less-than in a paragraph as text, so no tag opens.
-    expect(blocksInDoubt(title + "See [one<!-- ] -->](\\<three]) and <b the rest.\n")).toBe(false);
-  });
-
-  test("a tag left open on the line that ends a comment begun above sets the file aside", () => {
-    expect(blocksInDoubt(title + "<!--\nnote\n--><a href=\"notes.md" + after)).toBe(true);
-    expect(blocksInDoubt(title + "> - <!-- c --><a href=\"notes.md" + after)).toBe(true);
-  });
-});
-
-describe("an element in a tail that hides its words", () => {
-  // Each expectation is what Chromium shows through both renderers.
-  const title = "# Filter replacement\n\n<!-- Operator note -->## Filter sizes ";
-  const after = "\n\nSee the chart.\n";
-
-  const hidden: Record<string, string> = {
+  const hidingTitle = "# Filter replacement\n\n<!-- Operator note -->## Filter sizes ";
+  const elements: Record<string, string> = {
     "a span with hidden, as the review found": "<span hidden>Stock code FX9</span>",
     "hidden with a value": "<span hidden=\"hidden\">Stock code FX9</span>",
     "hidden until found": "<span hidden=until-found>Stock code FX9</span>",
@@ -493,100 +432,20 @@ describe("an element in a tail that hides its words", () => {
     "a script holding what looks like an end tag": "<script>a = \"</span>\"; Stock code FX9</script>",
     "a hidden span holding a less-than that opens no tag": "<span hidden>1 < 2 Stock code FX9</span>",
     "an rp element": "<rp>Stock code FX9</rp>",
-  };
-  for (const [name, element] of Object.entries(hidden)) {
-    test(`${name} sends none of its words to Jev`, () => {
-      const text = title + element + after;
-      expect(opening(text)).not.toContain("FX9");
-      expect(opening(text)).toContain("Filter sizes");
-      expect(blocksInDoubt(text)).toBe(false);
-    });
-  }
-
-  // An unquoted value runs to a space or ">", so a "<" inside it starts no
-  // attribute. Chromium shows "'hidden>Stock code FX9" for the first.
-  test("an unquoted value holding a less-than ends where a browser ends it", () => {
-    const text = title + "<span title=x<y='>'hidden>Stock code FX9</span>" + after;
-    expect(opening(text)).toContain("FX9");
-    expect(blocksInDoubt(text)).toBe(false);
-  });
-
-  test("an unquoted value holding a less-than leaves a later hidden attribute hidden", () => {
-    const text = title + "<span title=a<b hidden>Stock code FX9</span>" + after;
-    expect(opening(text)).not.toContain("FX9");
-    expect(blocksInDoubt(text)).toBe(false);
-  });
-
-  // A script, a style element or a title ends at its first end tag of the same
-  // name. What looks like a tag or a quote inside it is only text.
-  const rawText: Record<string, string> = {
     "a script holding a start tag of its own name": "<script>a<script>Stock code FX9</script> shown words",
     "a script holding an open quote": "<script>var s = \"<b title='Stock code FX9\";</script> shown words",
     "a script whose end tag is in capitals": "<script>a<b title='Stock code FX9</SCRIPT> shown words",
     "a title holding an open quote": "<title><b title='Stock code FX9</title> shown words",
-  };
-  for (const [name, element] of Object.entries(rawText)) {
-    test(`${name} ends at that end tag, as Chromium shows`, () => {
-      const text = title + element + after;
-      expect(opening(text)).not.toContain("FX9");
-      expect(opening(text)).toContain("shown words");
-      expect(blocksInDoubt(text)).toBe(false);
-    });
-  }
-
-  test("words after a hidden element that holds another of its kind are read", () => {
-    const text = title + "<span hidden><span>inner</span>Stock code FX9</span> visible words" + after;
-    expect(opening(text)).not.toContain("FX9");
-    expect(opening(text)).not.toContain("inner");
-    expect(opening(text)).toContain("visible words");
-  });
-
-  test("a hidden image hides only itself", () => {
-    const text = title + "<img hidden src=\"x.png\"> visible words" + after;
-    expect(opening(text)).toContain("visible words");
-    expect(blocksInDoubt(text)).toBe(false);
-    for (const found of findings(text)) {
-      expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
-    }
-  });
-
-  test("a hidden link is no link a reader meets", () => {
-    for (const found of findings(title + "<span hidden><a href=\"a.md\">click here</a></span>" + after)) {
-      expect(found.filter(finding => finding.startsWith("link-text"))).toEqual([]);
-    }
-  });
-
-  const shown: Record<string, string> = {
     "aria-hidden, which hides nothing on screen": "<span aria-hidden=\"true\">Stock code FX9</span>",
     "a style that only colours": "<span style=\"color:red\">Stock code FX9</span>",
     "an open details element": "<details open><summary>More</summary>Stock code FX9</details>",
     "a select": "<select><option>Stock code FX9</option></select>",
     "hidden only inside a quoted attribute": "<span title=\"<span hidden>\">Stock code FX9</span>",
-  };
-  for (const [name, element] of Object.entries(shown)) {
-    test(`${name} still sends its words`, () => {
-      const text = title + element + after;
-      expect(opening(text)).toContain("Stock code FX9");
-      expect(blocksInDoubt(text)).toBe(false);
-    });
-  }
-
-  test("a visible link after a hidden element is still reported", () => {
-    for (const found of findings(title + "<span hidden>x</span> <a href=\"a.md\">click here</a>" + after)) {
-      expect(found).toContain("link-text:3");
-    }
-  });
-
-  // These hide the text below them, or show part and hide the rest, so the
-  // file is set aside rather than guessed at.
-  const unsure: Record<string, string> = {
     "a hidden span left open": "<span hidden>Stock code FX9",
     "a hidden span left open, holding a less-than that opens no tag": "<span hidden>1 < 2 Stock code FX9",
     "a hidden span closed on a later line": "<span hidden>Stock code\nFX9</span>",
     "a script left open": "<script>Stock code FX9",
     "a closed details element": "<details><summary>More</summary>Stock code FX9</details>",
-    // Chromium hides the words of each below, or shows words the parser
-    // would hide. The parser does not read CSS or SVG, so it sets these aside.
     "a style whose colon is a character reference": "<span style=\"display&#58;none\">Stock code FX9</span> shown words",
     "a style whose colon is a named reference": "<span style=\"display&colon;none\">Stock code FX9</span> shown words",
     "a style holding a CSS comment": "<span style=\"display:/**/none\">Stock code FX9</span> shown words",
@@ -597,11 +456,9 @@ describe("an element in a tail that hides its words", () => {
     "an SVG description": "<svg><desc>Stock code FX9</desc></svg> shown words",
     "bare text in an SVG element": "<svg>Stock code FX9</svg> shown words",
     "text an SVG element shows": "<svg><text>Stock code FX9</text></svg> shown words",
-    // A style element is a stylesheet, which can hide any words after it.
     "a style element": "<style>Stock code FX9</style>",
     "a stylesheet that hides the span after it": "<style>span{display:none}</style><span>Stock code FX9</span> shown words",
     "a stylesheet that hides a class": "<style>.x{display:none}</style><span class=\"x\">Stock code FX9</span> shown words",
-    // A hiding name or attribute that the element's own style overrides.
     "hidden overridden by display inline": "<span hidden style=\"display:inline\">Stock code FX9</span> shown words",
     "a script with display block": "<script style=\"display:block\">Stock code FX9</script> shown words",
     "a closed dialog with display block": "<dialog style=\"display:block\">Stock code FX9</dialog> shown words",
@@ -609,27 +466,61 @@ describe("an element in a tail that hides its words", () => {
     "hidden until found with content-visibility visible": "<span hidden=until-found style=\"content-visibility:visible\">Stock code FX9</span> shown words",
     "a raw text element left open": "<textarea>Stock code FX9",
   };
-  for (const [name, element] of Object.entries(unsure)) {
+  const cases: Array<[string, string]> = [
+    ...Object.entries(attributes).map(([name, line]): [string, string] => [name, title + line + after]),
+    ...Object.entries(elements).map(([name, element]): [string, string] => [`${name} after a comment`, hidingTitle + element + after]),
+  ];
+  for (const [name, text] of cases) {
     test(`${name} sets the file aside`, () => {
-      expect(blocksInDoubt(title + element + after)).toBe(true);
-      expect(blocksInDoubt(title + element + after, { frontMatter: false })).toBe(true);
+      setAsideInBothModes(text);
     });
   }
 
-  test("a line of many hidden elements, or of one never closed, is read once", () => {
-    for (const element of ["<span hidden>x</span>".repeat(100_000), "<span hidden>".repeat(100_000), "<script>".repeat(100_000), "<span hidden><b>x</b>".repeat(50_000)]) {
-      // Measured at about 0.5 seconds for each, growing with the length.
-      let started = performance.now();
-      readDocument(title + element + after);
-      expect(performance.now() - started).toBeLessThan(2_000);
-      started = performance.now();
-      blocksInDoubt(title + element + after);
-      expect(performance.now() - started).toBeLessThan(2_000);
+  test("a set-aside file plans no Jev request, so its hidden words reach no one", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tail-markup-"));
+    try {
+      writeFileSync(join(directory, "doc.md"), hidingTitle + elements["a span with hidden, as the review found"] + after);
+      const selection = selectDocuments(join(directory, "doc.md"), directory);
+      expect(selection.documents).toEqual([]);
+      expect(selection.mechanical.setAside?.map(entry => entry.path)).toEqual(["doc.md"]);
+    } finally {
+      rmSync(directory, { recursive: true });
     }
   });
 
-  test("a hidden span in an ordinary paragraph does not set the file aside", () => {
+  test("over several lines, a comment's closing line is read the same way", () => {
+    for (const reading of MODES) {
+      expect(blocksInDoubt(title + "<!--\nnote\n--><a href=\"notes.md\" title=\"<!--\">here</a>" + after, reading)).toBe(true);
+      expect(blocksInDoubt(title + "> - <!-- c --><a href=\"notes.md" + after, reading)).toBe(true);
+    }
+  });
+
+  test("a less-than that opens no tag in a tail leaves the file in", () => {
+    const text = title + "<!-- Operator note -->a < !-- b" + after;
+    for (const reading of MODES) {
+      expect(blocksInDoubt(text, reading)).toBe(false);
+    }
+    for (const found of findings(text)) {
+      expect(found).toContain("link-text:7");
+    }
+  });
+
+  test("a tag left open in an ordinary paragraph does not set the file aside", () => {
+    expect(blocksInDoubt(title + "Compare a <b The supplier shall comply.\n")).toBe(false);
+    // A renderer writes a less-than in a paragraph as text, so no tag opens.
+    expect(blocksInDoubt(title + "See [one<!-- ] -->](\\<three]) and <b the rest.\n")).toBe(false);
     expect(blocksInDoubt("# T\n\nSee <span hidden>x\n")).toBe(false);
+  });
+
+  test("a line of many hidden elements, or of one never closed, is read once", () => {
+    for (const element of ["<span hidden>x</span>".repeat(100_000), "<span hidden>".repeat(100_000), "<script>".repeat(100_000), "<span hidden><b>x</b>".repeat(50_000)]) {
+      let started = performance.now();
+      readDocument(hidingTitle + element + after);
+      expect(performance.now() - started).toBeLessThan(2_000);
+      started = performance.now();
+      expect(blocksInDoubt(hidingTitle + element + after)).toBe(true);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    }
   });
 });
 
@@ -752,6 +643,115 @@ describe("a list item with nothing after its marker", () => {
       for (const found of findings(text)) {
         expect(found).toContain(`empty-signpost:${line}`);
       }
+    });
+  }
+});
+
+describe("markup in the text after a comment, instruction, declaration or CDATA section", () => {
+  // Pull request 108, round 2 review. A browser opens a tag or markup only at
+  // "<" followed by a letter, "!", "/" or "?". Such a construct in the text a
+  // comment or similar markup leaves on its line can hide words or show them
+  // in ways this reader does not follow, so the file is set aside.
+  const body = "\n\n## Replacement parts\n\nRead [here](parts.md).\n\n| | Diameter |\n| --- | --- |\n| gasket | 20 mm |\n";
+  const title = "# Pump maintenance\n\n";
+
+  // Blocker 1: the guard read a fenced example as live HTML. Both renderers
+  // show the heading, link and table below each of these.
+  const example = "<!-- Example tip --><style>.tip {color: navy}</style>";
+  const quoted: Record<string, string> = {
+    "a backtick fence, as the review found": "```html\n" + example + "\n```",
+    "a tilde fence": "~~~html\n" + example + "\n~~~",
+    "indented code": "    " + example,
+    "a fence in a quotation": "> ```html\n> " + example + "\n> ```",
+    "a fence in a list item": "- Example:\n\n  ```html\n  " + example + "\n  ```",
+    "a code span": "Write `" + example + "` in the page.",
+  };
+  for (const [name, block] of Object.entries(quoted)) {
+    test(`an example in ${name} is code, so the file is read`, () => {
+      const text = title + block + body;
+      for (const mode of MODES) {
+        expect(blocksInDoubt(text, mode)).toBe(false);
+      }
+      expect(headingTexts(text)).toContain("Replacement parts");
+      for (const found of findings(text)) {
+        expect(found.some(finding => finding.startsWith("link-text:"))).toBe(true);
+        expect(found.some(finding => finding.startsWith("table-header:"))).toBe(true);
+      }
+    });
+  }
+
+  test("an example in a fence below front matter is code, so the file is read", () => {
+    const text = "---\ntitle: Pumps\n---\n" + title + "```html\n" + example + "\n```" + body;
+    for (const mode of MODES) {
+      expect(blocksInDoubt(text, mode)).toBe(false);
+    }
+  });
+
+  // Blocker 2: a comment inside a hidden span, which the round 2 reader took
+  // as the span's end. Chromium hides INVISIBLE42 through both renderers.
+  const tails: Record<string, string> = {
+    "a comment inside a hidden span, as the review found": "<!-- Fixture note -->## Case notes <span hidden>Discard<!-- </span> -->INVISIBLE42</span> Fit the case.",
+    "a hidden span": "<!-- Fixture note -->## Case notes <span hidden>INVISIBLE42</span> Fit the case.",
+    "a link tag": "<!-- Fixture note -->See <a href=\"parts.md\">here</a>.",
+    "an end tag alone": "<!-- Fixture note -->Fit the case.</span>",
+    "a second comment": "<!-- Fixture note -->Fit the case. <!-- second --> Then test it.",
+    "an instruction": "<!-- Fixture note -->Fit the case. <?x?>",
+    "a declaration": "<!-- Fixture note -->Fit the case. <!x>",
+    "a tag after an instruction": "<?x?>Fit the case. <b>now</b>",
+    "a tag after a declaration": "<!DOCTYPE html>Fit the case. <b>now</b>",
+    "a tag after a CDATA section": "<![CDATA[x]]>Fit the case. <b>now</b>",
+    "a tag after an abrupt comment": "<!-->Fit the case. <b>now</b>",
+    "a tag in a quotation": "> <!-- Fixture note -->Fit the case. <b>now</b>",
+    "a tag in a list item": "- <!-- Fixture note -->Fit the case. <b>now</b>",
+  };
+  for (const [name, line] of Object.entries(tails)) {
+    test(`${name} after the markup sets the file aside`, () => {
+      setAsideInBothModes(title + line + body);
+    });
+  }
+
+  // Blocker 3: the closing line of markup begun on an earlier line.
+  const closing: Record<string, string> = {
+    "a declaration over two lines, as the review found": "<!DOCTYPE\nhtml>## Case notes <details><summary>Pump instructions</summary>INVISIBLE42</details> Fit the case.",
+    "a comment over three lines": "<!--\nnote\n-->## Case notes <span hidden>INVISIBLE42</span>",
+    "an instruction over two lines": "<?x\ny?>Fit the case. <b>now</b>",
+    "a CDATA section over two lines": "<![CDATA[\nx]]>Fit the case. <b>now</b>",
+    "a comment over two lines in a quotation": "> <!--\n> note -->Fit the case. <b>now</b>",
+  };
+  for (const [name, lines] of Object.entries(closing)) {
+    test(`${name}, with a tag after it, sets the file aside`, () => {
+      setAsideInBothModes(title + lines + body);
+    });
+  }
+
+  // A browser ends an instruction at its first ">", but CommonMark keeps
+  // the block open until "?>", so the lines between are raw HTML a browser
+  // shows.
+  test("a line an instruction's HTML block holds after a browser has closed it is read too", () => {
+    setAsideInBothModes(title + "<?x>\nFit the case. <b>now</b>\n?>" + body);
+  });
+
+  // A "<" followed by anything else is text to a browser. Chromium shows
+  // each of these whole, through both renderers.
+  const plain: Record<string, string> = {
+    "a less-than and a space": "a < b",
+    "a heart": "I <3 pumps",
+    "a space before a tag name": "< span hidden>shown",
+    "an empty pair": "a <> b",
+    "a less-than at the end": "the end <",
+    "arrows": "x <= y <- z",
+    "a space before a comment opener": "a < !-- b",
+    "a digit": "a <1> b",
+  };
+  for (const [name, words] of Object.entries(plain)) {
+    test(`${name} after the markup is read as text`, () => {
+      const text = title + "<!-- Fixture note -->## Case notes " + words + body;
+      for (const mode of MODES) {
+        expect(blocksInDoubt(text, mode)).toBe(false);
+      }
+      // The tail is text in the block, not a heading, as Chromium shows.
+      expect(opening(text)).toContain("## Case notes " + words);
+      expect(headingTexts(text)).toContain("Replacement parts");
     });
   }
 });

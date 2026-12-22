@@ -89,6 +89,11 @@ const QUOTE_MARKER = /^ {0,3}>[ \t]?/;
 // item, and reading it as text put a hyphen into the sentence below it.
 const LIST_MARKER = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const TASK_MARKER = /^\[[ xX]\][ \t]+/;
+/**
+ * Where a browser starts a tag or markup: "<" followed by a letter, "!", "/"
+ * or "?". Any other "<" is text to a browser.
+ */
+const MARKUP_START = /<[A-Za-z!/?]/;
 const TABLE_DIVIDER = /^\|?[\s:|-]*-[\s:|-]*\|?$/;
 // GitHub renders "> [!WARNING]" as an alert. The marker is a label, not a
 // sentence, so it is skipped while the warning beneath it is measured.
@@ -409,6 +414,11 @@ interface Parsed {
   steps: Map<number, ListStep[]>;
   /** Each quotation outside every container. Filled only for the structural reading. */
   quotations: Quotation[];
+  /**
+   * True when the text a comment, instruction, declaration or CDATA section
+   * leaves in its HTML block holds a tag or further markup.
+   */
+  markupAfterMarkup: boolean;
 }
 
 /**
@@ -588,6 +598,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // is read. `end` is null inside a generic HTML block, where the markup
   // starts no block of its own and ends where a browser ends it.
   let invisible: OpenMarkup | null = null;
+  let markupAfterMarkup = false;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
   // the reading is structural. A quotation holds each line until its own
@@ -674,6 +685,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           paragraph = null;
           continue;
         }
+        if (MARKUP_START.test(text)) markupAfterMarkup = true;
         const tail = beforeUnclosedMarkup(text);
         // Markup the words open and leave open hides what follows from a
         // browser, on this line and the next, until it closes.
@@ -833,6 +845,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       // Only spaces stand before the markup, so any text left followed it on
       // the line that closed it.
       if (text.trim() === "") continue;
+      if (MARKUP_START.test(text)) markupAfterMarkup = true;
       const tail = beforeUnclosedMarkup(text);
       // Markup the words open and leave open hides what follows from a
       // browser, on this line and the next, until it closes.
@@ -1017,7 +1030,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     heading.text = visibleText(heading.text, references);
   }
 
-  return { paragraphs, headings: found, hidden, tables, readable, markup, references, destinations, rootLines, navigationLines, rootHeadingLines, items, blocks, tableRows, code, steps, quotations };
+  return { paragraphs, headings: found, hidden, tables, readable, markup, references, destinations, rootLines, navigationLines, rootHeadingLines, items, blocks, tableRows, code, steps, quotations, markupAfterMarkup };
 }
 
 /** A comment, instruction, declaration or CDATA section still open; see `invisible` in parse. */
@@ -1073,6 +1086,18 @@ function literalTail(text: string): string {
 }
 
 /**
+ * Whether the text a comment, instruction, declaration or CDATA section
+ * leaves in its HTML block holds a tag or further markup. A browser can hide
+ * or show such text in ways this reader does not follow.
+ *
+ * Only lines this reader takes as that HTML block are looked at, so an
+ * example in fenced or indented code is never counted.
+ */
+export function holdsMarkupAfterMarkup(text: string, reading: Reading = {}): boolean {
+  return parse(toLines(text), reading).markupAfterMarkup;
+}
+
+/**
  * The text before the first comment, instruction, declaration or CDATA
  * section that a line opens and does not close, which a browser hides with
  * the rest of the line.
@@ -1081,232 +1106,18 @@ function literalTail(text: string): string {
  *     when the line closes all it opens.
  */
 function beforeUnclosedMarkup(text: string): { text: string; until: string | null } {
-  const scan = scanMarkup(text);
-  const before = scan.hiddenFrom === null ? text : text.slice(0, scan.hiddenFrom);
-  // Each hidden span becomes spaces, so the words either side stay apart.
-  const parts: string[] = [];
-  let last = 0;
-  for (const [from, to] of scan.hidden) {
-    parts.push(before.slice(last, from), " ".repeat(to - from));
-    last = to;
+  const opener = /<!--|<\?|<![A-Za-z[]/g;
+  let match = opener.exec(text);
+  while (match !== null) {
+    const afterOpener = match.index + match[0].length;
+    const abrupt = match[0] === "<!--" ? abruptCommentClose(text.slice(afterOpener)) : 0;
+    const close = match[0] === "<!--" ? "-->" : ">";
+    const closing = abrupt > 0 ? { at: afterOpener, length: abrupt } : closingMarkup(text, close, afterOpener);
+    if (closing === null) return { text: text.slice(0, match.index), until: close };
+    opener.lastIndex = closing.at + closing.length;
+    match = opener.exec(text);
   }
-  parts.push(before.slice(last));
-  return { text: parts.join(""), until: scan.until };
-}
-
-/**
- * Whether a line of raw HTML holds something a browser can carry past the
- * line's end: a tag left open, such as `<a href="x`, or an element that
- * hides its words, such as `<span hidden>`, left open. A closed `details`
- * element counts too, since a browser shows its summary and hides the rest.
- */
-export function leavesMarkupOpen(text: string): boolean {
-  return scanMarkup(text).unsure;
-}
-
-/** What a browser makes of a line of raw HTML, read from its start. */
-interface MarkupScan {
-  /** Where the first markup left open starts, or null. */
-  hiddenFrom: number | null;
-  /** The markup a browser ends that at, or null when none is left open. */
-  until: string | null;
-  /** The spans of elements a browser hides, each from its start tag to after its end tag. */
-  hidden: Array<[number, number]>;
-  /** True when the line leaves a tag or a hiding element open, or holds a closed `details` element. */
-  unsure: boolean;
-}
-
-/** The start of a start or end tag, as a browser reads one. */
-const TAG_START = /^<\/?[A-Za-z]/;
-/** The characters a browser reads as space inside a tag. */
-const TAG_SPACE = /[\t\n\f ]/;
-/** Elements a browser never shows the words of. */
-const HIDING_ELEMENTS = new Set(["template", "script", "style", "noscript", "noembed", "noframes", "title", "datalist", "iframe", "video", "audio", "canvas", "rp"]);
-/** Elements whose words a browser reads as plain text up to their own end tag. */
-const RAW_TEXT_ELEMENTS = new Set(["script", "style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
-/** Elements that have no end tag and hold nothing. */
-const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-/** A style that hides an element. */
-const HIDING_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i;
-
-/**
- * Reads a line as a browser reads HTML, from its start, to find the first
- * comment, instruction, declaration or CDATA section it leaves open. A tag
- * is read whole first, so what looks like markup inside one of its quoted or
- * unquoted attribute values opens nothing. An element that hides its words
- * is read to its end tag, and its span is noted.
- */
-function scanMarkup(text: string): MarkupScan {
-  const hidden: Array<[number, number]> = [];
-  const unsure = { hiddenFrom: null, until: null, hidden, unsure: true };
-  let at = text.indexOf("<");
-  while (at !== -1) {
-    const opener = /^(?:<!--|<\?|<![A-Za-z[])/.exec(text.slice(at, at + 4))?.[0];
-    if (opener !== undefined) {
-      const afterOpener = at + opener.length;
-      const abrupt = opener === "<!--" ? abruptCommentClose(text.slice(afterOpener)) : 0;
-      const close = opener === "<!--" ? "-->" : ">";
-      const closing = abrupt > 0 ? { at: afterOpener, length: abrupt } : closingMarkup(text, close, afterOpener);
-      if (closing === null) return { hiddenFrom: at, until: close, hidden, unsure: false };
-      at = text.indexOf("<", closing.at + closing.length);
-      continue;
-    }
-    if (!TAG_START.test(text.slice(at, at + 3))) {
-      at = text.indexOf("<", at + 1);
-      continue;
-    }
-    const tag = readTag(text, at);
-    if (tag === null) return unsure;
-    let next = tag.end;
-    if (!tag.closing) {
-      if (cannotTellWhatShows(tag)) return unsure;
-      if (hidesWords(tag)) {
-        const elementEnd = VOID_ELEMENTS.has(tag.name) ? tag.end : endOfElement(text, tag);
-        if (elementEnd === -1) return unsure;
-        // A child can be made visible again inside an element hidden this way.
-        if (/visibility/i.test(tag.attributes.get("style") ?? "") && /visibility/i.test(text.slice(tag.end, elementEnd))) return unsure;
-        hidden.push([at, elementEnd]);
-        next = elementEnd;
-      } else if (RAW_TEXT_ELEMENTS.has(tag.name)) {
-        // Its words are shown, but what looks like markup in them opens nothing.
-        const elementEnd = endOfElement(text, tag);
-        if (elementEnd === -1) return unsure;
-        next = elementEnd;
-      }
-    }
-    at = text.indexOf("<", next);
-  }
-  return { hiddenFrom: null, until: null, hidden, unsure: false };
-}
-
-/** A tag as a browser reads it. */
-interface Tag {
-  /** Its name, in lower case. */
-  name: string;
-  /** True for an end tag. */
-  closing: boolean;
-  /** Each attribute by its name in lower case, with its value. */
-  attributes: Map<string, string>;
-  /** The index just after its ">". */
-  end: number;
-}
-
-/**
- * Whether a browser may show some of an element's words and hide others, in
- * a way this reader does not follow: a closed details element shows only its
- * summary, an SVG element shows only its text elements, a style element can
- * hide any words after it, and a style written with a reference, an escape,
- * a comment or two display or visibility declarations needs CSS to read. An
- * element hidden by its name or a hidden attribute can be shown again by its
- * own display or visibility style.
- */
-function cannotTellWhatShows(tag: Tag): boolean {
-  if (tag.name === "details" && !tag.attributes.has("open")) return true;
-  if (tag.name === "svg" || tag.name === "style") return true;
-  const style = tag.attributes.get("style") ?? "";
-  const hiddenByName = HIDING_ELEMENTS.has(tag.name) || tag.attributes.has("hidden") || tag.name === "dialog" && !tag.attributes.has("open");
-  if (hiddenByName && /display|visibility/i.test(style)) return true;
-  if (/[&\\]|\/\*/.test(style)) return true;
-  return (style.match(/(?:display|visibility)\s*:/gi)?.length ?? 0) > 1;
-}
-
-/** Whether a start tag hides the words of its element: by its name, a `hidden` attribute, or its style. */
-function hidesWords(tag: Tag): boolean {
-  if (HIDING_ELEMENTS.has(tag.name) || tag.attributes.has("hidden")) return true;
-  if (tag.name === "dialog" && !tag.attributes.has("open")) return true;
-  return HIDING_STYLE.test(tag.attributes.get("style") ?? "");
-}
-
-/**
- * Where the element a start tag opens ends, after its end tag. Inside an
- * element whose words are plain text, the first end tag of its name ends it.
- * Elsewhere, start and end tags of its name are counted, so one inside it
- * does not end it.
- *
- * @returns The index just after the end tag, or -1 when the line ends first.
- */
-function endOfElement(text: string, tag: Tag): number {
-  if (RAW_TEXT_ELEMENTS.has(tag.name)) {
-    const endTag = new RegExp(`</${tag.name}(?=[\\t\\n\\f />])`, "ig");
-    endTag.lastIndex = tag.end;
-    const found = endTag.exec(text);
-    if (found === null) return -1;
-    const closing = readTag(text, found.index);
-    return closing === null ? -1 : closing.end;
-  }
-  let depth = 1;
-  let at = text.indexOf("<", tag.end);
-  while (at !== -1) {
-    if (TAG_START.test(text.slice(at, at + 3))) {
-      const inner = readTag(text, at);
-      if (inner === null) return -1;
-      if (inner.name === tag.name) depth += inner.closing ? -1 : 1;
-      if (depth === 0) return inner.end;
-      at = text.indexOf("<", inner.end);
-      continue;
-    }
-    at = text.indexOf("<", at + 1);
-  }
-  return -1;
-}
-
-/**
- * The tag that starts at `start`, read as a browser reads it. Its name and
- * each attribute are read in turn, and a value in double or single quotes
- * runs to its closing quote, whatever it holds.
- *
- * @returns The tag, or null when the text ends before its ">".
- */
-function readTag(text: string, start: number): Tag | null {
-  const closing = text.charAt(start + 1) === "/";
-  let at = start + (closing ? 2 : 1);
-  const nameStart = at;
-  while (at < text.length && !/[\t\n\f />]/.test(text.charAt(at))) {
-    at++;
-  }
-  const name = text.slice(nameStart, at).toLowerCase();
-  const attributes = new Map<string, string>();
-  while (at < text.length) {
-    const char = text.charAt(at);
-    if (char === ">") return { name, closing, attributes, end: at + 1 };
-    if (char === "/" || TAG_SPACE.test(char)) {
-      at++;
-      continue;
-    }
-    // An attribute name runs to a space, "/", ">" or "=", though a first "="
-    // is part of it.
-    const attributeStart = at;
-    at++;
-    while (at < text.length && !/[\t\n\f />=]/.test(text.charAt(at))) {
-      at++;
-    }
-    const attribute = text.slice(attributeStart, at).toLowerCase();
-    while (at < text.length && TAG_SPACE.test(text.charAt(at))) {
-      at++;
-    }
-    let value = "";
-    if (text.charAt(at) === "=") {
-      at++;
-      while (at < text.length && TAG_SPACE.test(text.charAt(at))) {
-        at++;
-      }
-      const quote = text.charAt(at);
-      if (quote === "\"" || quote === "'") {
-        const closingQuote = text.indexOf(quote, at + 1);
-        if (closingQuote === -1) return null;
-        value = text.slice(at + 1, closingQuote);
-        at = closingQuote + 1;
-      } else {
-        const valueStart = at;
-        while (at < text.length && !/[\t\n\f >]/.test(text.charAt(at))) {
-          at++;
-        }
-        value = text.slice(valueStart, at);
-      }
-    }
-    if (!attributes.has(attribute)) attributes.set(attribute, value);
-  }
-  return null;
+  return { text, until: null };
 }
 
 /** The text with a tag that is still open at its end made spaces, line breaks kept. */

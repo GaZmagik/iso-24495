@@ -1,4 +1,4 @@
-import { frontMatterRange, leavesMarkupOpen, toLines, type Reading } from "./parse.ts";
+import { frontMatterRange, holdsMarkupAfterMarkup, toLines, type Reading } from "./parse.ts";
 import { safePath } from "./safe-text.ts";
 import { itemAt } from "./item-at.ts";
 
@@ -14,10 +14,6 @@ const FENCE_AFTER_CLOSE = /(?:-->|--!>|\?>)[ \t]*(?:`{3,}|~{3,})/;
 const FENCE_AFTER_ANGLE = />[ \t]*(?:`{3,}|~{3,})/;
 /** The start of a declaration, such as `<!DOCTYPE` in either letter case, or of a processing instruction. */
 const ANGLE_CLOSED_OPEN = /<![A-Za-z]|<\?/;
-/** The start of a comment, instruction, CDATA section or declaration. */
-const BLOCK_MARKUP_START = /^(?:<!--|<\?|<!\[CDATA\[|<![A-Za-z])/;
-/** What ends the HTML block each of those starts, for CommonMark. A declaration's is ">". */
-const BLOCK_MARKUP_END: Record<string, string> = { "<!--": "-->", "<?": "?>", "<![CDATA[": "]]>" };
 /** A line shaped like a fence, however far it stands in. */
 const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
 /**
@@ -36,11 +32,11 @@ export function setAsideWarning(path: string): string {
 }
 
 /**
- * Whether this document holds one of four conditions on its plain text,
- * each a known way for `parse.ts` to read its structure differently from
- * CommonMark or a browser. It reads the text alone: no condition depends on what
- * earlier text would make code or an open element, so a line added before
- * a document can name it but never clear it. The one exception is front
+ * Whether this document holds one of four conditions, each a known way for
+ * `parse.ts` to read its structure differently from CommonMark or a browser.
+ * The first three read the text alone: none depends on what earlier text
+ * would make code or an open element, so a line added before a document can
+ * name it but never clear it. The one exception is front
  * matter: a line before it stops it being front matter, for both readers.
  * It does not find every
  * difference between the two readers (issue 95 lists others).
@@ -58,13 +54,11 @@ export function setAsideWarning(path: string): string {
  *   first line holding its own end tag, spaced or not. Either may be
  *   missing. CommonMark ends the HTML block at the first, and `parse.ts`
  *   at the second.
- * - A line that starts a comment, instruction, declaration or CDATA
- *   section, after any quotation or list markers, or that ends one begun on
- *   an earlier line, leaves markup open after that end: a tag, such as
- *   `<!-- c --><a href="x`, or an element that hides its words, such as
- *   `<span hidden>`. A closed `details` element counts too. CommonMark
- *   keeps that line as raw HTML, and a browser carries what is open into
- *   what a renderer writes next, so it can hide or join the text below.
+ * - The text a comment, instruction, declaration or CDATA section leaves in
+ *   its HTML block holds a tag or further markup, such as
+ *   `<!-- c -->See <span hidden>this</span>`. A browser can hide or show
+ *   that text in ways `parse.ts` does not follow. This one asks `parse.ts`,
+ *   so only lines it reads as that HTML block count, never code.
  *
  * Each condition is broader than the disagreement it stands for, so it can
  * cost findings, as with a start tag in inline code. The text is read a
@@ -83,74 +77,29 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
   }
   if (rawEndsDiffer(lines)) return true;
   let angleClosed = false;
-  // What ends the comment, instruction, declaration or CDATA section that
-  // starts an HTML block on an earlier line and has not yet ended.
-  let blockEnd: string | null = null;
   for (const line of lines) {
     if (FENCE_AFTER_CLOSE.test(line)) return true;
-    let closed = -1;
-    if (blockEnd !== null) {
-      if (line.includes(blockEnd)) {
-        blockEnd = null;
-        closed = afterFirstMarkupEnd(line);
-      }
-    } else {
-      const start = afterContainerMarks(line);
-      const opener = BLOCK_MARKUP_START.exec(line.slice(start))?.[0];
-      if (opener !== undefined) {
-        const end = afterFirstMarkupEnd(line.slice(start));
-        if (end === -1) {
-          blockEnd = BLOCK_MARKUP_END[opener] ?? ">";
-        } else {
-          closed = start + end;
-        }
-      }
-    }
-    if (closed !== -1 && leavesMarkupOpen(line.slice(closed))) return true;
     const opened = angleClosed ? 0 : line.search(ANGLE_CLOSED_OPEN);
     if (opened !== -1) {
       angleClosed = true;
       if (FENCE_AFTER_ANGLE.test(line.slice(opened))) return true;
     }
   }
-  return false;
+  return mayHoldMarkupAfterMarkup(text) && holdsMarkupAfterMarkup(text, reading);
 }
 
 /**
- * Where the text after the first end of a comment, instruction, declaration
- * or CDATA section on a line starts: after "-->", "--!>", "?>" or "]]>", or
- * after the first ">" that follows "<!" and a letter, or "<?".
- *
- * @returns That index, or -1 when the line holds no such end.
+ * Whether the text could hold markup after a comment, instruction,
+ * declaration or CDATA section. Such markup follows the "<!" or "<?" that
+ * opened its block, and both start with "<" and a letter, "!", "/" or "?",
+ * so a text without "<!" or "<?", or with fewer than two such starts, holds
+ * none. Checking this first keeps the parser, which is slow on some hostile
+ * texts, away from texts that cannot hold any.
  */
-function afterFirstMarkupEnd(line: string): number {
-  let first = Infinity;
-  for (const end of ["-->", "--!>", "?>", "]]>"]) {
-    const at = line.indexOf(end);
-    if (at !== -1) first = Math.min(first, at + end.length);
-  }
-  const opened = line.search(ANGLE_CLOSED_OPEN);
-  const angle = opened === -1 ? -1 : line.indexOf(">", opened);
-  if (angle !== -1) first = Math.min(first, angle + 1);
-  return first === Infinity ? -1 : first;
-}
-
-/**
- * Where a line's text starts after its spaces and any quotation or list
- * markers, so that a line inside a quotation or an item is read like one
- * outside.
- */
-function afterContainerMarks(line: string): number {
-  let at = 0;
-  let mark: string | undefined = "";
-  while (mark !== undefined) {
-    at += mark.length;
-    while (line[at] === " " || line[at] === "\t") {
-      at++;
-    }
-    mark = line[at] === ">" ? ">" : /^(?:[-+*]|\d{1,9}[.)])(?=[ \t])/.exec(line.slice(at, at + 11))?.[0];
-  }
-  return at;
+function mayHoldMarkupAfterMarkup(text: string): boolean {
+  if (!text.includes("<!") && !text.includes("<?")) return false;
+  const start = /<[A-Za-z!/?]/g;
+  return start.exec(text) !== null && start.exec(text) !== null;
 }
 
 /** One raw element tag, with the index of its line. */
