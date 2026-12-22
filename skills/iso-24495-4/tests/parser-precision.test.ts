@@ -299,16 +299,18 @@ describe("the text after a comment, instruction, declaration or CDATA section on
     }
   });
 
+  // A further comment in a tail sets the file aside, so these check what the
+  // parser itself reads, which no audit then uses.
   test("a comment opened in a tail and left open hides the rest of the line, as a browser does", () => {
-    for (const found of findings(guide + "<!-- a --> Fine. <!-- The supplier shall comply with the terms.\n")) {
-      expect(found.filter(finding => finding.startsWith("legalese"))).toEqual([]);
-    }
+    const text = guide + "<!-- a --> Fine. <!-- The supplier shall comply with the terms.\n";
+    setAsideInBothModes(text);
+    expect(readDocument(text).lines).toEqual(["# Guide", "", "Fine. ", ""]);
   });
 
   test("a comment a tail leaves open hides the lines after it until it closes, as the base read it", () => {
-    for (const found of findings(guide + "<!-- a --> Fine. <!-- b\nThe supplier shall comply with the terms.\n-->\n")) {
-      expect(found.filter(finding => finding.startsWith("legalese"))).toEqual([]);
-    }
+    const text = guide + "<!-- a --> Fine. <!-- b\nThe supplier shall comply with the terms.\n-->\n";
+    setAsideInBothModes(text);
+    expect(readDocument(text).lines).toEqual(["# Guide", "", "Fine. ", "", "", ""]);
     expect(readDocument(guide + "<?first>\n<?second\n?>\n").lines.slice(3, 5)).toEqual(["", ""]);
   });
 
@@ -732,6 +734,30 @@ describe("markup in the text after a comment, instruction, declaration or CDATA 
   test("a line an instruction's HTML block holds after a browser has closed it is read too", () => {
     setAsideInBothModes(title + "<?x>\nFit the case. <b>now</b>\n?>" + body);
   });
+
+  // The same text after a browser's close, on one line or over lines, and
+  // in each place such a block can start.
+  const afterBrowserClose: Record<string, string> = {
+    "an instruction ended by >": "<?x a> <span hidden>FX9</span> ?>",
+    "a comment ended by --!>": "<!-- c --!> <span hidden>FX9</span> -->",
+    "a comment ended by --!> over lines": "<!-- c --!>\n<span hidden>FX9</span>\n-->",
+    "a CDATA section ended by > over lines": "<![CDATA[x > <span hidden>FX9</span>\n]]>",
+  };
+  const places: Record<string, (markup: string) => string> = {
+    "on line 1": markup => markup + body,
+    "indented three spaces": markup => title + "   " + markup.replaceAll("\n", "\n   ") + body,
+    "straight after front matter": markup => "---\ntitle: Pumps\n---\n" + markup + body,
+    "interrupting a paragraph": markup => title + "Some words\n" + markup + body,
+    "in a quotation": markup => title + "> " + markup.replaceAll("\n", "\n> ") + body,
+    "in a list item": markup => title + "- " + markup.replaceAll("\n", "\n  ") + body,
+  };
+  for (const [name, markup] of Object.entries(afterBrowserClose)) {
+    test(`a tag after ${name} sets the file aside wherever the block starts`, () => {
+      for (const place of Object.values(places)) {
+        setAsideInBothModes(place(markup));
+      }
+    });
+  }
 
   // A "<" followed by anything else is text to a browser. Chromium shows
   // each of these whole, through both renderers.
