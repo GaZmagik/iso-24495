@@ -751,6 +751,12 @@ describe("markup in the text after a comment, instruction, declaration or CDATA 
     "in a quotation": markup => title + "> " + markup.replaceAll("\n", "\n> ") + body,
     "in a list item": markup => title + "- " + markup.replaceAll("\n", "\n  ") + body,
   };
+  test("a tag after a browser's close sets the file aside when the block never closes", () => {
+    setAsideInBothModes(title + "<?x>\n<span hidden>FX9</span>\n");
+    setAsideInBothModes(title + "> <!-- c --!>\n> <span hidden>FX9</span>\n\nAfter words here.\n");
+    setAsideInBothModes(title + "- <![CDATA[x >\n  <span hidden>FX9</span>\n\nAfter words here.\n");
+  });
+
   for (const [name, markup] of Object.entries(afterBrowserClose)) {
     test(`a tag after ${name} sets the file aside wherever the block starts`, () => {
       for (const place of Object.values(places)) {
