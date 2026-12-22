@@ -776,6 +776,23 @@ describe("markup in the text after a comment, instruction, declaration or CDATA 
     });
   }
 
+  // Pull request 108, round 4 review. The rest of such a line is Markdown,
+  // as the base read it, so a link after the comment is a link.
+  test("a link after the comment in a task item is read, as the base reads it", () => {
+    const linked = "<!-- TODO for the maintainer --><kbd>Enter</kbd> confirms [here](calibration.md).";
+    const items: Array<[string, number]> = [
+      ["- [ ] " + linked, 3],
+      ["1. [x] " + linked, 3],
+      ["> - [ ] " + linked, 3],
+      ["- [ ] <!-- TODO for\n  the maintainer --> Press [here](calibration.md).", 4],
+    ];
+    for (const [item, line] of items) {
+      for (const found of findings(title + item + "\n")) {
+        expect(found).toContain(`link-text:${line}`);
+      }
+    }
+  });
+
   test("a comment that starts an item's text, with no checkbox, still starts a block", () => {
     for (const marker of ["- ", "1. ", "> - "]) {
       setAsideInBothModes(title + marker + task + body);

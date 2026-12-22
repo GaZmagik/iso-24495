@@ -599,8 +599,9 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // starts no block of its own and ends where a browser ends it.
   let invisible: OpenMarkup | null = null;
   let markupAfterMarkup = false;
-  // A comment after a task item's checkbox is inline HTML, not a block, so the
-  // text after it is no tail. True while such a comment is open.
+  // A comment after a task item's checkbox is inline HTML, not a block, so
+  // its line is read as the base read it, with no tail. True while such a
+  // comment is open.
   let inlineMarkup = false;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
@@ -688,13 +689,15 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           paragraph = null;
           continue;
         }
-        if (MARKUP_START.test(text) && !inlineMarkup) markupAfterMarkup = true;
-        const tail = beforeUnclosedMarkup(text);
-        // Markup the words open and leave open hides what follows from a
-        // browser, on this line and the next, until it closes.
-        if (tail.until !== null) invisible = { until: tail.until, end: ends ? null : end, depth };
-        addProse(prose, null, stack, i, literalTail(tail.text));
-        continue;
+        if (!inlineMarkup) {
+          if (MARKUP_START.test(text)) markupAfterMarkup = true;
+          const tail = beforeUnclosedMarkup(text);
+          // Markup the words open and leave open hides what follows from a
+          // browser, on this line and the next, until it closes.
+          if (tail.until !== null) invisible = { until: tail.until, end: ends ? null : end, depth };
+          addProse(prose, null, stack, i, literalTail(tail.text));
+          continue;
+        }
       }
     }
 
@@ -834,7 +837,19 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // read as the base read it, as a line of that block. A comment there
     // still hides what follows it, as it always did: a browser hides the
     // rest of an unclosed comment, whatever CommonMark makes of the lines.
-    if (BLOCK_INVISIBLE_OPEN.test(text) && (html === null || !CDATA_OPEN.test(text))) {
+    // After a task item's checkbox, the comment is inline HTML, so the line is
+    // read as the base read it: the markup is hidden and the rest is Markdown.
+    // The base did not take a CDATA section as markup here.
+    if (checkbox && BLOCK_INVISIBLE_OPEN.test(text) && !CDATA_OPEN.test(text)) {
+      const outside = withoutInvisible(text, null);
+      text = outside.text;
+      if (outside.until !== null) invisible = { until: outside.until, end: null, depth: stack.length };
+      inlineMarkup = true;
+      readable[i] = text;
+      markup[i] = text;
+      paragraph = null;
+      if (text.trim() === "") continue;
+    } else if (!checkbox && BLOCK_INVISIBLE_OPEN.test(text) && (html === null || !CDATA_OPEN.test(text))) {
       const end = html === null ? htmlBlockEnd(text) : null;
       const runsOn = end !== null && !text.includes(end);
       const outside = withoutInvisible(text, null);
@@ -843,7 +858,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       if (outside.until !== null || runsOn) {
         invisible = { until: outside.until, end, depth: stack.length };
       }
-      inlineMarkup = checkbox;
+      inlineMarkup = false;
       text = outside.text;
       readable[i] = text;
       markup[i] = text;
@@ -852,7 +867,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       // Only spaces stand before the markup, so any text left followed it on
       // the line that closed it.
       if (text.trim() === "") continue;
-      if (MARKUP_START.test(text) && !checkbox) markupAfterMarkup = true;
+      if (MARKUP_START.test(text)) markupAfterMarkup = true;
       const tail = beforeUnclosedMarkup(text);
       // Markup the words open and leave open hides what follows from a
       // browser, on this line and the next, until it closes.
