@@ -492,6 +492,38 @@ describe("an element in a tail that hides its words", () => {
     });
   }
 
+  // An unquoted value runs to a space or ">", so a "<" inside it starts no
+  // attribute. Chromium shows "'hidden>Stock code FX9" for the first.
+  test("an unquoted value holding a less-than ends where a browser ends it", () => {
+    const text = title + "<span title=x<y='>'hidden>Stock code FX9</span>" + after;
+    expect(opening(text)).toContain("FX9");
+    expect(blocksInDoubt(text)).toBe(false);
+  });
+
+  test("an unquoted value holding a less-than leaves a later hidden attribute hidden", () => {
+    const text = title + "<span title=a<b hidden>Stock code FX9</span>" + after;
+    expect(opening(text)).not.toContain("FX9");
+    expect(blocksInDoubt(text)).toBe(false);
+  });
+
+  // A script, a style element or a title ends at its first end tag of the same
+  // name. What looks like a tag or a quote inside it is only text.
+  const rawText: Record<string, string> = {
+    "a script holding a start tag of its own name": "<script>a<script>Stock code FX9</script> shown words",
+    "a script holding an open quote": "<script>var s = \"<b title='Stock code FX9\";</script> shown words",
+    "a script whose end tag is in capitals": "<script>a<b title='Stock code FX9</SCRIPT> shown words",
+    "a style element holding a start tag of its own name": "<style>a<style>Stock code FX9</style> shown words",
+    "a title holding an open quote": "<title><b title='Stock code FX9</title> shown words",
+  };
+  for (const [name, element] of Object.entries(rawText)) {
+    test(`${name} ends at that end tag, as Chromium shows`, () => {
+      const text = title + element + after;
+      expect(opening(text)).not.toContain("FX9");
+      expect(opening(text)).toContain("shown words");
+      expect(blocksInDoubt(text)).toBe(false);
+    });
+  }
+
   test("words after a hidden element that holds another of its kind are read", () => {
     const text = title + "<span hidden><span>inner</span>Stock code FX9</span> visible words" + after;
     expect(opening(text)).not.toContain("FX9");
