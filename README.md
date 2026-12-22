@@ -146,7 +146,9 @@ Every audit sets aside a document that meets one of these conditions. It names t
 
 Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The conditions are broad, so some documents that only resemble them are set aside too, such as one with a raw element start tag in inline code. They are not every way the two readers differ, and issue #95 records others.
 
-Three kinds of difference are now fixed. A fence inside a generic HTML block, such as one that `<div>` opens, now ends where the block ends. The rest of the line that closes a comment, a processing instruction, a declaration or a `<![CDATA[` section is read as text, as CommonMark reads it. It holds no fence, Markdown link, image, table row or heading, and it joins no line below it. The first condition above still sets aside a document with a fence there.
+Three kinds of difference are now fixed. A fence inside a generic HTML block, such as one that `<div>` opens, now ends where the block ends. The rest of the line that closes a comment, a processing instruction, a declaration or a `<![CDATA[` section is read as text, as CommonMark reads it. It holds no fence, Markdown link, image, table row or heading, and it joins no line below it.
+
+The first condition above still sets aside a document with a fence after a comment, an instruction or a declaration. A fence after a `<![CDATA[` section is read as text.
 
 A list item whose line ends at its marker now takes its content from one column past the marker, and no line below continues it lazily. A blank line straight after any empty list item ends it.
 

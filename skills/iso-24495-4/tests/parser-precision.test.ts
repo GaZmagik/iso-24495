@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { compareVersions } from "../scripts/lib/restructure.ts";
 import { designFindings, openingSection } from "../scripts/lib/design-checks.ts";
@@ -559,6 +561,35 @@ describe("an element in a tail that hides its words", () => {
 
   test("a hidden span in an ordinary paragraph does not set the file aside", () => {
     expect(blocksInDoubt("# T\n\nSee <span hidden>x\n")).toBe(false);
+  });
+});
+
+describe("a fence on the closing line of a CDATA section", () => {
+  // Pull request 108 review, blocker 4. Both renderers, seen in Chromium,
+  // keep that line in the HTML block and show the fence as text, so the
+  // engine reads it right and the guard has no reason to set the file aside.
+  const title = "# Filter replacement\n\n";
+  const after = "\n\nIntro.\n\n## See also\n\nRead more.\n";
+  const closing: Record<string, string> = {
+    "tildes, as the review found": "<![CDATA[fixture]]>~~~~",
+    "backticks": "<![CDATA[fixture]]>```",
+    "a space before the fence": "<![CDATA[fixture]]> ~~~",
+    "a section over several lines": "<![CDATA[\nfixture\n]]>~~~",
+    "a > inside the section": "<![CDATA[a > b]]>~~~",
+  };
+  for (const [name, line] of Object.entries(closing)) {
+    test(`${name}: the fence is text, the heading below is read, and the file is read`, () => {
+      const text = title + line + after;
+      expect(blocksInDoubt(text)).toBe(false);
+      expect(headingTexts(text)).toEqual(["Filter replacement", "See also"]);
+      expect(structure(text).code).toEqual([]);
+    });
+  }
+
+  test("the README does not say the guard sets such a file aside", () => {
+    const readme = readFileSync(join(import.meta.dir, "../../../README.md"), "utf8");
+    expect(readme).not.toContain("The first condition above still sets aside a document with a fence there.");
+    expect(readme).toContain("A fence after a `<![CDATA[` section is read as text.");
   });
 });
 
