@@ -1116,6 +1116,19 @@ interface MarkupScan {
   unsure: boolean;
 }
 
+/** The start of a start or end tag, as a browser reads one. */
+const TAG_START = /^<\/?[A-Za-z]/;
+/** The characters a browser reads as space inside a tag. */
+const TAG_SPACE = /[\t\n\f ]/;
+/** Elements a browser never shows the words of. */
+const HIDING_ELEMENTS = new Set(["template", "script", "style", "noscript", "noembed", "noframes", "title", "datalist", "iframe", "video", "audio", "canvas"]);
+/** Elements whose words a browser reads as plain text up to their own end tag. */
+const RAW_TEXT_ELEMENTS = new Set(["script", "style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
+/** Elements that have no end tag and hold nothing. */
+const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+/** A style that hides an element. */
+const HIDING_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i;
+
 /**
  * Reads a line as a browser reads HTML, from its start, to find the first
  * comment, instruction, declaration or CDATA section it leaves open. A tag
@@ -1158,19 +1171,6 @@ function scanMarkup(text: string): MarkupScan {
   }
   return { hiddenFrom: null, until: null, hidden, unsure: false };
 }
-
-/** The start of a start or end tag, as a browser reads one. */
-const TAG_START = /^<\/?[A-Za-z]/;
-/** The characters a browser reads as space inside a tag. */
-const TAG_SPACE = /[\t\n\f ]/;
-/** Elements a browser never shows the words of. */
-const HIDING_ELEMENTS = new Set(["template", "script", "style", "noscript", "noembed", "noframes", "title", "datalist", "iframe", "video", "audio", "canvas"]);
-/** Elements whose words a browser reads as plain text up to their own end tag. */
-const RAW_TEXT_ELEMENTS = new Set(["script", "style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
-/** Elements that have no end tag and hold nothing. */
-const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-/** A style that hides an element. */
-const HIDING_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i;
 
 /** A tag as a browser reads it. */
 interface Tag {
@@ -1235,7 +1235,9 @@ function readTag(text: string, start: number): Tag | null {
   const closing = text.charAt(start + 1) === "/";
   let at = start + (closing ? 2 : 1);
   const nameStart = at;
-  while (at < text.length && !/[\t\n\f />]/.test(text.charAt(at))) at++;
+  while (at < text.length && !/[\t\n\f />]/.test(text.charAt(at))) {
+    at++;
+  }
   const name = text.slice(nameStart, at).toLowerCase();
   const attributes = new Map<string, string>();
   while (at < text.length) {
@@ -1249,13 +1251,19 @@ function readTag(text: string, start: number): Tag | null {
     // is part of it.
     const attributeStart = at;
     at++;
-    while (at < text.length && !/[\t\n\f />=]/.test(text.charAt(at))) at++;
+    while (at < text.length && !/[\t\n\f />=]/.test(text.charAt(at))) {
+      at++;
+    }
     const attribute = text.slice(attributeStart, at).toLowerCase();
-    while (at < text.length && TAG_SPACE.test(text.charAt(at))) at++;
+    while (at < text.length && TAG_SPACE.test(text.charAt(at))) {
+      at++;
+    }
     let value = "";
     if (text.charAt(at) === "=") {
       at++;
-      while (at < text.length && TAG_SPACE.test(text.charAt(at))) at++;
+      while (at < text.length && TAG_SPACE.test(text.charAt(at))) {
+        at++;
+      }
       const quote = text.charAt(at);
       if (quote === "\"" || quote === "'") {
         const closingQuote = text.indexOf(quote, at + 1);
@@ -1264,7 +1272,9 @@ function readTag(text: string, start: number): Tag | null {
         at = closingQuote + 1;
       } else {
         const valueStart = at;
-        while (at < text.length && !/[\t\n\f >]/.test(text.charAt(at))) at++;
+        while (at < text.length && !/[\t\n\f >]/.test(text.charAt(at))) {
+          at++;
+        }
         value = text.slice(valueStart, at);
       }
     }

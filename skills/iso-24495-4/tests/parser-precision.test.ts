@@ -24,6 +24,11 @@ function headingTexts(text: string): string[] {
   return structure(text).allHeadings.map(heading => heading.text);
 }
 
+/** The opening a Jev request for the text would carry. */
+function opening(text: string): string {
+  return planDocument(text).candidates[0]?.state.opening ?? "";
+}
+
 /** The headings a comparison against a short earlier version lists as new. */
 function newHeadings(text: string): string[] {
   return compareVersions(PRIOR, text, null).newHeadings.map(unit => unit.key);
@@ -404,7 +409,9 @@ describe("an HTML tag in a tail, whose attribute holds what looks like markup", 
   test("over several lines, a comment's closing line reads its tag the same way", () => {
     const text = title + "<!--\nnote\n--><a href=\"notes.md\" title=\"<!--\">here</a>" + after;
     expect(headingTexts(text)).toContain("See also");
-    for (const found of findings(text)) expect(found).toContain("link-text:9");
+    for (const found of findings(text)) {
+      expect(found).toContain("link-text:9");
+    }
   });
 
   test("the link the tag makes is still reported, as before", () => {
@@ -458,7 +465,6 @@ describe("an element in a tail that hides its words", () => {
   // Each expectation is what Chromium shows through both renderers.
   const title = "# Filter replacement\n\n<!-- Operator note -->## Filter sizes ";
   const after = "\n\nSee the chart.\n";
-  const opening = (text: string): string => planDocument(text).candidates[0]?.state.opening ?? "";
 
   const hidden: Record<string, string> = {
     "a span with hidden, as the review found": "<span hidden>Stock code FX9</span>",
@@ -535,7 +541,9 @@ describe("an element in a tail that hides its words", () => {
     const text = title + "<img hidden src=\"x.png\"> visible words" + after;
     expect(opening(text)).toContain("visible words");
     expect(blocksInDoubt(text)).toBe(false);
-    for (const found of findings(text)) expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
+    for (const found of findings(text)) {
+      expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
+    }
   });
 
   test("a hidden link is no link a reader meets", () => {

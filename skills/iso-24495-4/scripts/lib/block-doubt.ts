@@ -99,8 +99,11 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
       const opener = BLOCK_MARKUP_START.exec(line.slice(start))?.[0];
       if (opener !== undefined) {
         const end = afterFirstMarkupEnd(line.slice(start));
-        if (end === -1) blockEnd = BLOCK_MARKUP_END[opener] ?? ">";
-        else closed = start + end;
+        if (end === -1) {
+          blockEnd = BLOCK_MARKUP_END[opener] ?? ">";
+        } else {
+          closed = start + end;
+        }
       }
     }
     if (closed !== -1 && leavesMarkupOpen(line.slice(closed))) return true;
@@ -140,7 +143,9 @@ function afterFirstMarkupEnd(line: string): number {
 function afterContainerMarks(line: string): number {
   let at = 0;
   for (;;) {
-    while (line[at] === " " || line[at] === "\t") at++;
+    while (line[at] === " " || line[at] === "\t") {
+      at++;
+    }
     if (line[at] === ">") {
       at++;
       continue;
