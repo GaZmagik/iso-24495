@@ -209,7 +209,9 @@ It reports only an acronym on a shipped list of 1342 that public READMEs and con
 It reports none that `acronym-undefined` already reports, so one acronym is never reported twice.
 Some words it flags are names, such as `TODO`, `PHP` and `AMD`, and its finding says so; leave a name as it is.
 
-Only a heading of level 2 to 6 can be reported, but every line above it counts as evidence, so a level-1 title that spells out an acronym explains it.
+Only a heading of level 2 to 6 can be reported, but every line above it counts as evidence.
+A level-1 heading is read too: one that spells out an acronym explains it, and one that uses it first stops later headings being reported for it.
+
 It chooses which headings to read by the patterns on each heading's first source line, not by the container it sits in.
 A `#` heading counts when its marks start within three spaces, so a quotation or list marker before them stops it, and so does an indent of four spaces.
 An underlined heading counts unless a quotation or list marker starts within three spaces, so one four spaces into a nested list or quotation is reported.

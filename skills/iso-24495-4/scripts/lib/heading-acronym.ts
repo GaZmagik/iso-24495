@@ -35,12 +35,13 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * alone, as `firstLineIsRead` sets out, and not by the container it sits in:
  * a "#" heading whose marks start within three spaces, and an underlined
  * heading unless a quotation or list marker starts within three spaces. So a
- * heading that continues a list item, or sits four spaces into a nested list,
- * can be reported. Each heading read again is read as a paragraph by the
- * acronym reading, in a copy of the text, and a key that reading reports in
- * a heading is a candidate. Every line above a heading, the title and the
- * headings not read again included, counts as evidence that a key is
- * explained.
+ * heading that continues a list item can be reported, and so can an
+ * underlined heading whose marker sits four spaces into a nested list. Each
+ * heading read again is read as a paragraph by the acronym reading, in a copy
+ * of the text, and a key that reading reports in a heading is a candidate.
+ * Every line above a heading counts as evidence that a key is explained. A
+ * level-1 heading is read again too, so a key it uses first is not reported
+ * in a later heading either.
  *
  * A candidate is refused when the prose findings name its key anywhere, when
  * the heading is one word, holds the key in brackets or holds two or more
@@ -165,9 +166,10 @@ function firstLineIsRead(heading: HeadingRow, first: string): boolean {
 
 /**
  * The candidates: each key the acronym reading reports in a heading read
- * as a paragraph, in a copy of the text. Only a heading `firstLineIsRead`
- * accepts is read again; every other line, the title and skipped headings
- * included, is copied as it is and so still counts as evidence.
+ * as a paragraph, in a copy of the text. Each heading `firstLineIsRead`
+ * accepts is read again, whatever its level, so the title is too; the title
+ * and any other level-1 heading give no candidate. Every other line, a
+ * skipped heading included, is copied as it is and still counts as evidence.
  *
  * @returns The candidates and every heading, or null when a key the prose
  *     findings name is missing from the copy, so the document is dropped.
