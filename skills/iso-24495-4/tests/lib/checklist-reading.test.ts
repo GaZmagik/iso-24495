@@ -379,7 +379,7 @@ const BOTH = { type: "choice", choice: "both", confidence: 0.8, probabilities: {
 /**
  * A digest of the purpose-only disclosure for `GUIDE` with `doc.md` as its selected path.
  */
-const PURPOSE_PLAN_DIGEST = "a31aa7fc0c4aa332aa1c8c0376b8548e05da9b68acc05fc7415a71cacc4a58bf";
+const PURPOSE_PLAN_DIGEST = "6da078873aa6a1bbfa3e3d7302b5d26d89fd5e841db31f11435e1aff9fd6ac96";
 
 /** The reading a run prints, from its second line. The other three lines are the same for every run. */
 function printedReading(line2: string): string {
@@ -508,7 +508,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--jev", "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("Calibrated Jev checks");
+      expect(sent.out.at(-1)).toStartWith("Jev checks pending recalibration");
       expect(bodies).toHaveLength(1);
     });
   });
@@ -525,7 +525,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("Calibrated Jev checks");
+      expect(sent.out.at(-1)).toStartWith("Jev checks pending recalibration");
     });
   });
 
@@ -918,12 +918,12 @@ describe("the reading changes nothing that is sent or disclosed", () => {
       expect(bodies).toHaveLength(1);
       const opening = buildRequest("opening", { opening: GUIDE.trim() });
       expect(bodies).toEqual([JSON.stringify(opening)]);
-      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r4", digest(JSON.stringify([opening])), true]]);
+      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r5", digest(JSON.stringify([opening])), true]]);
     });
   });
 
   test("the purpose-only disclosure has its own version and pinned wording", async () => {
-    expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
+    expect(DISCLOSURE_VERSION).toBe("0.8.0-r5");
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const selection = selectDocuments(join(directory, "doc.md"), directory);
       selection.paths = ["doc.md"];

@@ -9,7 +9,7 @@ import { frontMatterRange, toLines } from "../parse.ts";
 import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "../block-doubt.ts";
 import { formatLocal, type FileFinding } from "../design-checks.ts";
 import type { Findings } from "../types.ts";
-import { MODEL, openingCalibration, sha256, type GateEvidence, type RequestBody } from "./catalogue.ts";
+import { EVIDENCE_MODEL, MODEL, openingCalibration, sha256, type GateEvidence, type RequestBody } from "./catalogue.ts";
 import { createAsk, JevError, MAX_IN_FLIGHT, type Ask, type ClientOptions } from "./client.ts";
 import { classify, planDocument, type Candidate, type Decision, type DocumentPlan } from "./engine.ts";
 import { controllingTerminal, type Terminal } from "./terminal.ts";
@@ -19,12 +19,12 @@ import { safeCell, safePath, safePathCell, safePathCode, safeText, skippedEntryW
  * The version of the disclosure a preview shows before agreement. The send
  * log records it with each send.
  */
-export const DISCLOSURE_VERSION = "0.8.0-r4";
+export const DISCLOSURE_VERSION = "0.8.0-r5";
 /**
  * What a Jev result does not show. Every preview and every report prints
  * it.
  */
-export const LIMITATION = "Jev gives a calibrated second opinion on opening purpose. The reader answer is discarded. Bounds are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters. They give no probability of success for a document.";
+export const LIMITATION = `${MODEL} has not been calibrated for opening purpose. The cut-offs are provisional. The reader answer is discarded. The bounds below apply only to ${EVIDENCE_MODEL} (results-r11). They are one-sided 95% lower bounds on agreement for cluster representatives, assuming independent clusters. They give no probability of success for a document.`;
 /**
  * One line of the local send log, written after a send. It holds the
  * disclosure version, a digest of the payloads sent, the selected paths, the
@@ -68,7 +68,7 @@ interface Arguments { target: string; projectDir: string; send: boolean; yes: bo
 interface Counts { assessed: number; fail: number; unsure: number; skipped: number }
 
 /**
- * One calibrated purpose decision, with the document and title line it is about.
+ * One provisional purpose decision, with the document and title line it is about.
  * `excerpt` is the start of the opening text, made safe to print.
  */
 export interface Judgement extends Decision { file: string; line: number; id: string; excerpt: string; stateHash: string; state?: Record<string, string | number>; detail: string }
@@ -78,6 +78,9 @@ export interface Judgement extends Decision { file: string; line: number; id: st
  * mechanical findings stand. `failure` then says why, in fixed words.
  */
 export interface JevReport {
+  model: string;
+  calibrated: boolean;
+  evidenceModel: string;
   complete: boolean;
   failure?: string;
   limitation: string;
@@ -411,7 +414,8 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
     `Transmission preview: TypeSafe, model ${MODEL}, disclosure ${DISCLOSURE_VERSION}.`,
     "With your agreement, TypeSafe receives one request per eligible Markdown opening. Each request contains the opening text shown below, the model ID, and the full wording of the purpose and reader questions.",
     "The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document. The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.",
-    "Charges may apply. Pricing and retention have not been checked.",
+    "Charges may apply. TypeSafe lists $0.021 per million input tokens through 31 December 2026 UTC and $0.042 per million from 1 January 2027 UTC. Output tokens are free.",
+    "Check current rates at https://docs.typesafe.ai/models. Payload sizes are bytes, not token counts. Retention has not been checked.",
     "Privacy terms: https://typesafe.ai/legal/privacy-policy and https://typesafe.ai/legal/data-processing.",
     ...selection.paths.map(path => `Selected: ${safePath(path)}`),
     ...selection.documents.map(document => document.refusal !== undefined ? `- ${safePath(document.file)}: not sent, because its ${document.refusal}.`
@@ -438,7 +442,7 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
  * File names use code spans. Other cells escape pipes and control characters.
  */
 export function formatFindings(report: JevReport): string {
-  const lines = ["Calibrated Jev checks", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
+  const lines = ["Jev checks pending recalibration", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
     ...(report.failure === undefined ? [] : [`Failure: ${safeText(report.failure)}`]),
     ...(report.notSent ?? []).map(document => `Not sent: ${safePathCode(document.file)}, because its ${safeText(document.reason)}.`), LIMITATION,
     ...formatEvidence(report.evidence),
@@ -478,6 +482,9 @@ function writeAuditLog(record: AuditLog, path: string): void {
 
 function emptyReport(selection: Selection, evidence: GateEvidence[]): JevReport {
   return {
+    model: MODEL,
+    calibrated: false,
+    evidenceModel: EVIDENCE_MODEL,
     complete: false,
     limitation: LIMITATION,
     evidence,

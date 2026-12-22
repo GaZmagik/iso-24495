@@ -22,8 +22,8 @@ const CALIBRATION_VARIABLE = "ISO_24495_CALIBRATION_FIXTURES";
 /** The digest results-r11.json records for each calibration file, by name. */
 const PINNED_HASHES: { requests: string; extraction: string } = JSON.parse(readFileSync(join(import.meta.dir, "../../../scripts/lib/jev/results-r11.json"), "utf8")).hashes;
 
-describe("calibrated engine", () => {
-  test.skipIf(!hasCalibrationDocument("requests"))(calibrationTestName("reproduces every manifest request byte for byte", "requests"), () => {
+describe("Jev engine", () => {
+  test.skipIf(!hasCalibrationDocument("requests"))(calibrationTestName("changes only the model in each r11 request", "requests"), () => {
     const bytes = readCalibrationDocument("requests");
     expect(sha256(bytes), "requests.json is not the pinned file").toBe(PINNED_HASHES.requests);
     const fixtures = JSON.parse(bytes.toString("utf8"));
@@ -31,9 +31,11 @@ describe("calibrated engine", () => {
     const { questions } = openingCalibration();
     let openings = 0;
     for (const fixture of fixtures) {
-      expect(JSON.stringify(buildRequest(fixture.kind, fixture.state))).toBe(fixture.body);
+      const request = buildRequest(fixture.kind, fixture.state);
+      expect(request.model).toBe("jev-1.16.0");
+      expect(JSON.stringify({ ...request, model: "jev-1.13.0" })).toBe(fixture.body);
       if (fixture.kind === "opening") {
-        expect(JSON.stringify({ model: MODEL, state: fixture.state, questions })).toBe(fixture.body);
+        expect(JSON.stringify({ model: MODEL, state: fixture.state, questions })).toBe(JSON.stringify(request));
         openings++;
       }
     }

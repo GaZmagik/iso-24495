@@ -2,6 +2,11 @@
 
 All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Semantic Versioning](https://semver.org). Installs are pinned to tagged releases via the marketplace manifest.
 
+## Unreleased
+
+- **Jev model change.** Both audits now pin `jev-1.16.0`. The opening purpose cut-offs remain provisional until recalibration passes.
+- **Historical evidence.** Previews and reports identify the bounds as `jev-1.13.0` results. The preview gives the [published rates](https://docs.typesafe.ai/models) and their dates.
+
 ## [0.8.0] - 2026-10-03
 
 ### Added
@@ -11,8 +16,8 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 - **Scoped edition metadata advisory.** Only titled documents are checked; declared front-matter edition fields qualify at the top level or directly under `metadata`. Files named `readme`, `contributing`, `security` or `pull_request_template` are exempt in any folder, regardless of case or extension. Text audited with `--no-front-matter` is also exempt. The finding asks whether readers need edition metadata rather than requiring it.
 - **Declared front-matter edition fields.** Parse front matter once and resolve aliases. A non-empty trimmed string, finite number or date counts, including `version: banana`. This checks declarations without format validation because YAML can change number spelling. Visible opening fields retain their format checks.
 - **Opt-in Jev second opinion.** With agreement, either audit can send the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
-- **Pinned calibration contract.** Arm A templates and exact decimal validation reproduce `results-r11` at commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`. Tests check the manifest requests and corpus extraction states against it only when the calibration documents are supplied.
-- **Two active purpose gates.** Purpose failure and its neither diagnosis carry the recorded cluster evidence. The reader question remains in the calibrated request. The client validates the answer and discards it.
+- **Pinned calibration contract.** On `jev-1.13.0`, arm A templates and exact decimal validation reproduce `results-r11` at commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`. Tests check the manifest requests and corpus extraction states against it only when the calibration documents are supplied.
+- **Two active purpose gates.** Purpose failure and its neither diagnosis carry the recorded cluster evidence. The reader question remains in the original request. The client validates the answer and discards it.
 - **Disclosure before agreement.** Preview names files, payloads, companions, model, privacy terms and possible charges. Interactive sending requires exact yes from the controlling terminal.
 - **Explicit non-interactive agreement.** A user-supplied `--yes` is required alongside `--send`. Agents must never add `--yes` or infer agreement from a delegated instruction.
 - **Separate report sections.** Mechanical findings, local Markdown findings and optional Jev results have separate JSON properties. Full judged opening text needs an explicitly requested export path and an extra option.

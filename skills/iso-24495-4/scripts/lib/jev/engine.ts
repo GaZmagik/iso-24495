@@ -18,7 +18,7 @@ export interface Candidate {
  */
 export interface DocumentPlan { candidates: Candidate[]; findings: LocalFinding[] }
 /**
- * A calibrated verdict on one request. `score` and `cutOff` are decimal
+ * A provisional verdict on one request. `score` and `cutOff` are decimal
  * text with their exact digits. A band of "unsure" asserts no fault.
  */
 export interface Decision {
@@ -59,7 +59,7 @@ export function planDocument(text: string): DocumentPlan {
 }
 
 /**
- * The calibrated purpose verdict. It fails when 1 less the exact probability
+ * The r11 purpose rule. It fails when 1 minus the exact probability
  * of "both" is at least 0.87. Otherwise it stays unsure.
  * A failed opening carries the diagnosis "neither" when that option
  * outscores "task_only" and "scope_only" and is at least 0.83.

@@ -11,6 +11,18 @@ import { buildRequest, sha256, validateCalibration } from "../../../scripts/lib/
  */
 const CALIBRATION_VARIABLE = "ISO_24495_CALIBRATION_FIXTURES";
 
+test("current requests keep the r11 questions but use the new model", () => {
+  const root = join(import.meta.dir, "../../../scripts/lib/jev");
+  const provenance = JSON.parse(readFileSync(join(root, "results-r11.json"), "utf8"));
+  expect(provenance.model).toBe("jev-1.13.0");
+  const bytes = readFileSync(join(root, "templates/opening-A.json"));
+  expect(sha256(bytes)).toBe(provenance.hashes.opening);
+  const template = JSON.parse(bytes.toString("utf8"));
+  expect(template.model).toBe(provenance.model);
+  const state = { opening: "# Title" };
+  expect(buildRequest("opening", state)).toEqual({ model: "jev-1.16.0", state, questions: template.questions });
+});
+
 test("the three-gate catalogue and both templates are pinned", () => {
   validateCalibration();
   const provenance = JSON.parse(readFileSync(join(import.meta.dir, "../../../scripts/lib/jev/results-r11.json"), "utf8"));

@@ -1,6 +1,6 @@
 ---
 name: iso-24495-text-audit
-description: Audit selected Markdown or text for offline mechanical findings. On request, add a calibrated second opinion on opening purpose. Invoke explicitly.
+description: Audit selected Markdown or text for offline mechanical findings. On request, add a provisional second opinion on opening purpose. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -252,8 +252,10 @@ The default command stays deterministic, offline, free and independent of creden
 Jev options require an explicit user request and apply only to Markdown.
 
 Both audits send the same opening request. It carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
-Jev provides a calibrated purpose result. The client validates the reader answer and discards it.
-Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting them.
+
+The client requires `jev-1.16.0`. Its purpose cut-offs are provisional. The reported bounds apply only to `jev-1.13.0`.
+The client validates the reader answer and discards it.
+Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting a purpose result.
 
 Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
 Show the full disclosure to the user, including selected files, each proposed opening, the question names, the model, privacy links and possible charges.
@@ -285,7 +287,12 @@ JSON defaults to excerpts and state hashes.
 Full judged state needs `--include-judged-text --json <requested-report-path>`, disclosed in the preview as a local export of the judged opening.
 Never save keys or raw responses.
 A local send log records transmission.
-Pricing, retention and live transport behaviour remain unverified.
+
+[TypeSafe rates](https://docs.typesafe.ai/models) follow Coordinated Universal Time (UTC).
+A million input tokens cost $0.021 through 31 December 2026 and $0.042 from 1 January 2027.
+Output tokens are free. The preview measures bytes, so it cannot give an exact cost.
+
+Retention and live transport behaviour have not been checked.
 
 Exit codes are 0 for completed or preview, 1 for local failure, and 2 for invalid arguments or missing agreement.
 Code 3 covers service, response, model and calibration failures; code 4 covers a missing or invalid key.

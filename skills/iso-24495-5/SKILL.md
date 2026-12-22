@@ -144,7 +144,7 @@ An Overview or Summary heading may use any level outside lists or quotations, bu
 The need for a conclusion before detail is not detected mechanically, and no approved Jev gate supplies that judgement.
 These recognition choices remain unmeasured on a corpus, and raw HTML structure is unsupported.
 
-Read the [text audit recognition contract](../iso-24495-text-audit/SKILL.md#markdown-layout-recognition) and [calibrated Jev checks](../iso-24495-design-audit/SKILL.md#checks-and-calibration) when interpreting findings.
+Read the [text audit recognition contract](../iso-24495-text-audit/SKILL.md#markdown-layout-recognition) and [provisional Jev checks and historical evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) when interpreting findings.
 
 ## Contrastive Examples
 

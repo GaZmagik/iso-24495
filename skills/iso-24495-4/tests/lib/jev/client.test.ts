@@ -38,6 +38,11 @@ function recordingTransport(bodies: string[], request: typeof OPENING): Fetch {
 function ignoreResponse(): void {}
 
 describe("exact response validation", () => {
+  test("accepts 1.16 and refuses the r11 model even with valid answers", () => {
+    expect(() => readAnswers(JSON.stringify({ ...VALID, model: "jev-1.13.0" }), OPENING.questions)).toThrow("Expected jev-1.16.0.");
+    expect(readAnswers(JSON.stringify({ ...VALID, model: "jev-1.16.0" }), OPENING.questions).purpose).toHaveProperty("both", parseDecimal("0.1"));
+  });
+
   test("keeps the calibration's exact probability and companion validation", () => {
     const text = JSON.stringify(VALID).replace('"both":0.1', '"both":0.10000000000000001');
     expect(readAnswers(text, OPENING.questions).purpose).toHaveProperty("both", parseDecimal("0.10000000000000001"));
@@ -285,7 +290,7 @@ describe("transport controls", () => {
       return valid();
     }, clock: idle, sleep: noWait })(OPENING);
     expect(sends).toBe(1);
-    for (const [text, message] of [["not json", "Jev returned malformed JSON."], [JSON.stringify({ ...VALID, model: "jev-latest" }), "Jev returned a wrong or missing model. Expected jev-1.13.0."]]) {
+    for (const [text, message] of [["not json", "Jev returned malformed JSON."], [JSON.stringify({ ...VALID, model: "jev-latest" }), "Jev returned a wrong or missing model. Expected jev-1.16.0."]]) {
       let calls = 0;
       await expect(createAsk("key", { fetch: async () => {
         calls++;

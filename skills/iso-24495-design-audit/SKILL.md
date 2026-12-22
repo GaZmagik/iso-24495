@@ -1,6 +1,6 @@
 ---
 name: iso-24495-design-audit
-description: Audit selected Markdown offline for text and design findings. On request, preview a calibrated second opinion on opening purpose. Requires agreement before sending. Invoke explicitly.
+description: Audit selected Markdown offline for text and design findings. On request, preview a provisional second opinion on opening purpose. Requires agreement before sending. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -32,7 +32,12 @@ The extraction omits recognised front matter, code blocks, empty quotation lines
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
-Pricing, retention and live transport behaviour have not been checked.
+
+[TypeSafe rates](https://docs.typesafe.ai/models) follow Coordinated Universal Time (UTC).
+A million input tokens cost $0.021 through 31 December 2026 and $0.042 from 1 January 2027.
+Output tokens are free. The preview measures bytes, so it cannot give an exact cost.
+
+Retention and live transport behaviour have not been checked.
 
 Link the [TypeSafe privacy policy](https://typesafe.ai/legal/privacy-policy) and [Data Processing Agreement](https://typesafe.ai/legal/data-processing).
 Make no retention promise.
@@ -54,7 +59,7 @@ The log records transmission and does not prove agreement.
 ## Checks and calibration
 
 An opening without a Markdown level-1 title has no purpose request.
-A titled opening with no prose still qualifies for the calibrated check.
+A titled opening with no prose still qualifies for the purpose check.
 The opening extraction leaves out recognised front matter and code blocks.
 A document whose closed leading `---` block fails the calibration's front matter check stays in the local audit.
 The preview names it and queues no request for it.
@@ -66,6 +71,10 @@ They stay on this machine.
 The request includes the purpose question and its reader companion.
 The client validates the reader answer and discards it.
 The audit makes no decision on whether the opening names its primary audience.
+
+Both audits request `jev-1.16.0`. Reject a reply that names another model.
+These cut-offs are provisional for this model. It has not been calibrated for opening purpose.
+The cluster counts and bounds below apply only to `jev-1.13.0`.
 
 | Gate | Exact decision | Clusters | Wrong | Lower bound |
 |------|----------------|----------|-------|-------------|
@@ -94,7 +103,9 @@ It marks what the audit can read, not how good the document is, and no Jev answe
 
 Report file, line, item identifier, excerpt, exact score and cut-off.
 Report assessed, failed, unsure and skipped purpose counts for each document.
-Jev reports include the cluster count, disagreements and lower bound for each purpose gate.
+Identify the cluster count, disagreements and lower bound for each purpose gate as historical evidence.
+
+The JSON report names the requested model in `jev.model` and the historical model in `jev.evidenceModel`. It sets `jev.calibrated` to `false`.
 The neither diagnosis separately records its score, 0.83 cut-off and purpose-fail prerequisite.
 
 Purpose failures request an explicit reader's task and document scope.

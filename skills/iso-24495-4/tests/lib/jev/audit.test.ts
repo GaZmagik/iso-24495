@@ -48,6 +48,8 @@ test("preview is offline; send alone is not consent; explicit terminal agreement
     expect(report.jev.coverage[0].checks).toEqual({ purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } });
     expect(report.jev.results[0].state).toBeUndefined();
     expect(report.jev.results[0].stateHash).toBeDefined();
+    expect(report.jev).toMatchObject({ model: "jev-1.16.0", calibrated: false, evidenceModel: "jev-1.13.0" });
+    expect(report.jev.limitation).toContain("jev-1.16.0 has not been calibrated for opening purpose.");
     expect(report.jev.evidence).toEqual([
       { id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 187, wrong: 2, bound: "0.9667172820800516" },
       { id: "purpose:diagnosis:neither", cutOff: "0.83", dependencies: ["purpose:fail"], clusters: 60, wrong: 0, bound: "0.9512970866899024" },
@@ -169,7 +171,7 @@ test("argument conflicts and local failures are classified without transmission"
     })).toThrow("Unreadable document.");
     expect(safeText("ab\u001b\u202ecd\n")).toBe("ab cd");
     expect(formatPlan(selectDocuments(directory, directory, "text"))).toContain("Selected");
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [] })).toContain("Jev gives a calibrated second opinion on opening purpose");
+    expect(formatFindings({ model: MODEL, calibrated: false, evidenceModel: "jev-1.13.0", complete: true, limitation: "test", evidence: [], results: [], coverage: [] })).toContain("jev-1.16.0 has not been calibrated for opening purpose.");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -393,7 +395,7 @@ test("the refusal covers any closed leading block the guard rejects, and nothing
     expect(refusalFor(TAB_BLOCK, "note.txt").refusal).toBeUndefined();
     expect(refusalFor(TAB_BLOCK, "note.txt").plan.candidates).toHaveLength(0);
 
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
+    expect(formatFindings({ model: MODEL, calibrated: false, evidenceModel: "jev-1.13.0", complete: true, limitation: "test", evidence: [], results: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
       .toContain("Not sent: " + String.fromCharCode(96) + `a${String.fromCharCode(92)}u001b[2Jb.md` + String.fromCharCode(96) + `, because its ${REFUSAL}.`);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -529,7 +531,7 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   // The formatter is given a rule name and coverage the type does not admit,
   // to show that whatever reaches it still prints safely.
   const report: unknown = {
-    complete: true, limitation: "test", evidence: [],
+    model: MODEL, calibrated: false, evidenceModel: "jev-1.13.0", complete: true, limitation: "test", evidence: [],
     notSent: [{ file: name, reason: REFUSAL }],
     results: [{ file: name, line: 2, id: "block-1", rule: "purpose", band: "fail", score: "0.9", cutOff: "0.87", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
     coverage: [{ file: name, checks: { purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } } }],
@@ -611,10 +613,20 @@ test("the preview says, after its totals, that a request may be sent up to six t
   ]);
 });
 
-test("the disclosure version names the text that says a request may be sent again and charged again", () => {
-  expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
+test("the preview distinguishes the current model, historical bounds and dated prices", () => {
   const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
-  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model ${MODEL}, disclosure 0.8.0-r4.`);
+  const preview = formatPlan(selection);
+  expect(preview).toContain("jev-1.16.0 has not been calibrated for opening purpose.");
+  expect(preview).toContain("The bounds below apply only to jev-1.13.0 (results-r11).");
+  expect(preview).toContain("$0.021 per million input tokens through 31 December 2026 UTC");
+  expect(preview).toContain("$0.042 per million from 1 January 2027 UTC");
+  expect(preview).toContain("Output tokens are free.");
+});
+
+test("the disclosure version names the text that says a request may be sent again and charged again", () => {
+  expect(DISCLOSURE_VERSION).toBe("0.8.0-r5");
+  const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
+  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model jev-1.16.0, disclosure 0.8.0-r5.`);
 });
 
 // The preview said the send log held the digest, the paths and the time, and left out
@@ -676,7 +688,7 @@ const CAUSES: FailureCause[] = [
     throw new Error(`${CANARY} ${FAKE_KEY}`);
   } },
   { name: "an invalid answer six times", words: "Jev did not give a valid answer after six attempts.", fetch: async () => Response.json({ model: MODEL, note: CANARY, answers: { purpose: INVALID_PURPOSE, reader: { type: "noul", noul: 0.5 } } }) },
-  { name: "a reply naming another model", words: "Jev returned a wrong or missing model. Expected jev-1.13.0.", fetch: async () => Response.json({ model: CANARY, answers: {} }) },
+  { name: "a reply naming another model", words: "Jev returned a wrong or missing model. Expected jev-1.16.0.", fetch: async () => Response.json({ model: CANARY, answers: {} }) },
   { name: "a reply that is not JSON", words: "Jev returned malformed JSON.", fetch: async () => new Response(`${CANARY} is not JSON`) },
   { name: "a cancelled send", words: "Jev execution was cancelled.", fetch: async () => new Response(CANARY), cancelled: true },
   // The wait between attempts sits outside the client's own catch, so its error reaches the audit as it was thrown.
@@ -1562,7 +1574,7 @@ test("offline Markdown checks keep their findings when the Jev catalogue cannot 
   }
 });
 
-test("the purpose preview and transport share the calibrated opening alone", async () => {
+test("the purpose preview and transport share the same opening alone", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-purpose-"));
   try {
     const file = join(directory, "doc.md");
@@ -1590,7 +1602,7 @@ test("the purpose preview and transport share the calibrated opening alone", asy
     expect(await run("design", ["--send", "--yes"])).toBe(0);
     expect(bodies).toHaveLength(1);
     const body = JSON.parse(bodies[0] ?? "");
-    expect(body.model).toBe(MODEL);
+    expect(body.model).toBe("jev-1.16.0");
     expect(body.state).toEqual({ opening: titleAndOpening });
     expect(Object.keys(body.questions)).toEqual(["purpose", "reader"]);
     expect(bodies[0]).toBe(JSON.stringify(buildRequest("opening", { opening: titleAndOpening })));

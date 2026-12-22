@@ -24,10 +24,12 @@ export interface RequestBody { model: string; state: Record<string, string | num
  */
 export interface GateEvidence { id: string; cutOff: string; dependencies: string[]; clusters: number; wrong: number; bound: string }
 /**
- * The Jev model the calibration was measured on. Every request names it,
- * and an answer from another model is refused.
+ * Every new request and reply must name this model. The r11 templates
+ * supply only the questions. Their original model stays in the record.
  */
-export const MODEL = "jev-1.13.0";
+export const MODEL = "jev-1.16.0";
+/** The model that produced the bounds in results-r11.json. */
+export const EVIDENCE_MODEL = "jev-1.13.0";
 /**
  * The SHA-256 digest of the reviewed calibration catalogue.
  * `validateCalibration` refuses a catalogue that does not match it.
