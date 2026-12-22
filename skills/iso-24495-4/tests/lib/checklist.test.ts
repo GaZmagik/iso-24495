@@ -676,6 +676,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: "# Cross Origin Resource Sharing\n\nVersion: 1.0\n\n## Configure CORS headers\n\nText.\n", found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n${GUIDE_OPENING}## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "Resource Sharing\n", to: "Resource Sharing (CORS)\n", found: [] } },
+  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}CORS: Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "CORS: Cross", to: "Cross", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS\n\nText.\n`, found: [], control: { from: "## CORS", to: "## CORS setup", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Origin rules (CORS)\n\nText.\n`, found: [], control: { from: "(CORS)", to: "CORS", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS and WAF setup\n\nText.\n`, found: [], control: { from: " and WAF", to: "", found: [headingAcronym("CORS")] } },
@@ -1316,7 +1317,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
  */
 const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "1a": [4],
-  "2c": [10, 3, 2, 2, 9, 9, 0, 1],
+  "2c": [10, 3, 2, 2, 10, 9, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
   "4a": [11, 13, 10, 2],
@@ -1370,7 +1371,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASU
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
-  "2c": ["43309dc227bc10ab", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "65684bfce883ea6e", "45f4da2f9fbb07dc", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
+  "2c": ["43309dc227bc10ab", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "1e8a97ef38156b7f", "45f4da2f9fbb07dc", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],
