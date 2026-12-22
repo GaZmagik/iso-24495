@@ -144,6 +144,19 @@ Every audit sets aside a document that meets one of these conditions. It names t
 
 Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The conditions are broad, so some documents that only resemble them are set aside too, such as one with a raw element start tag in inline code. They are not every way the two readers differ, and issue #95 records others.
 
+Three kinds of difference are now fixed. A fence inside a generic HTML block, such as one that `<div>` opens, now ends where the block ends. The rest of the line that closes a comment, a processing instruction, a declaration or a `<![CDATA[` section is read as text, as CommonMark reads it. It holds no fence, Markdown link, image, table row or heading, and it joins no line below it. The first condition above still sets aside a document with a fence there.
+
+A list item whose line ends at its marker now takes its content from one column past the marker, and no line below continues it lazily. A blank line straight after any empty list item ends it.
+
+These differences remain. The engine does not know when it meets one:
+
+- A `##` line inside a generic HTML block counts as a heading, though it shows as text. Other Markdown in such a block is read as it was before, too.
+- A list marker followed by spaces or a tab and nothing else still takes its content column from those spaces. The renderers agree on text below such a marker, but disagree on a fence that closes outside the item.
+- Text below an empty quotation, such as a line holding only `>`, is read as part of the quotation. Both renderers show it outside.
+- A browser hides everything after an unclosed comment. The engine stops hiding at the end of the list item or quotation that holds the comment.
+- A `<![CDATA[` section inside a generic HTML block is read as a line of that block. A browser hides it up to its first `>`.
+- Where commonmark.js and Bun disagree, the engine may follow either. Known cases are `<Div >`, `<Div` followed by a no-break space, an empty item inside another such as `- -` above a fence, tabs, byte order marks and lowercase declarations.
+
 ## User-invoked text audit
 
 The `iso-24495-text-audit` skill audits a selected `.md`, `.markdown`, or `.txt` file or directory. It uses the same rule engine as the Part 4 corpus audit. It reports each finding with its file, line, rule, and explanation.
