@@ -227,6 +227,21 @@ describe("the version 2 refusals each refuse their case, and a near miss is repo
     expect(keys(withHeading("Cross Origin CORS rules"))).toEqual(["CORS"]);
   });
 
+  test("gate 8 tries a run up to two words longer than the key, so a longer run is reported", () => {
+    expect(keys(withHeading("Council for Oversight of Rail Services CORS rules"))).toEqual([]);
+    expect(keys(withHeading("Council for the Oversight of Rail Services CORS rules"))).toEqual(["CORS"]);
+  });
+
+  test("the word readers take ASCII letters only, so an accent inside a word of an expansion leaves the finding", () => {
+    expect(keys(`${OPENING}\`\`\`\nCross Orig\u00EDn Resource Sharing (CORS)\n\`\`\`\n\n## Configure CORS headers\n\nText.\n`)).toEqual(["CORS"]);
+    expect(keys(`${OPENING}\`\`\`\nCross Origin Resource Sharing (CORS)\n\`\`\`\n\n## Configure CORS headers\n\nText.\n`)).toEqual([]);
+  });
+
+  test("a heading's copy without its markers can read as a link reference definition, and then gives no finding", () => {
+    expect(keys(withHeading('[ref]: /guide "CORS rules"'))).toEqual([]);
+    expect(keys(withHeading('See [ref]: /guide "CORS rules"'))).toEqual(["CORS"]);
+  });
+
   test("gate 9, the key opens the heading as a label", () => {
     expect(keys(withHeading("CORS: allowed origins"))).toEqual([]);
     expect(keys(withHeading("CORS allowed origins"))).toEqual(["CORS"]);

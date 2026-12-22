@@ -332,10 +332,10 @@ export function auditText(text: string, options: AuditOptions = {}): Violation[]
       ...(headingNumbers === undefined ? {} : { headingNumbers }),
       ...(onNumbering === undefined ? {} : { onNumbering }),
     }));
-    // The measured reading of clause 2c, for Markdown alone. It reads again
-    // as a paragraph each heading its first-line test accepts, with the same
-    // acronym reading as above, and reads front matter as every other rule
-    // here does.
+    // The measured reading of clause 2c, for Markdown alone. It drops the
+    // markers of each heading its first-line test accepts and sends the copy
+    // through the same acronym reading as above, with the same front matter
+    // setting.
     appendAll(violations, headingAcronymViolations(text, acronyms, copy => acronymViolations(copy, knownAcronyms, reading), reading));
   }
   return violations;

@@ -31,8 +31,8 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * A document `blocksInDoubt` names, or one whose copy loses a key the prose
  * findings name, gives no finding. Otherwise `headingAcronyms` finds the
  * candidates and `isFire` holds the other refusals.
- * Clause 2c's limits in the checklist say what it misses, and a regression
- * backs each of them.
+ * Clause 2c's limits in the checklist give cases it can miss, and tests
+ * back them.
  *
  * @param text The whole document, read as Markdown.
  * @param prose The `acronym-undefined` findings for the same text; findings
@@ -121,7 +121,12 @@ function headingsWithTitle(text: string, reading: Reading): { list: HeadingRow[]
   return { list, title };
 }
 
-/** A heading's text written so that it reads as a paragraph and not as another block. */
+/**
+ * A heading's text, without its markers, with a backslash before a leading
+ * list number or symbol that could start another block. The prose rule can
+ * still read the result as another block, such as a link reference
+ * definition, as `## [ref]: /guide "CORS rules"` gives.
+ */
 function asParagraph(text: string): string {
   let paragraph = text.trim();
   paragraph = paragraph.replace(/^(\d{1,9})([.)])/, "$1\\$2");
@@ -147,10 +152,11 @@ function firstLineIsRead(heading: HeadingRow, first: string): boolean {
 
 /**
  * The candidates. In a copy of the text, each heading `firstLineIsRead`
- * accepts, whatever its level, is replaced by its text as a paragraph, and
- * every other line is kept as it is. A key the acronym reading reports on
- * such a paragraph is a candidate, unless the heading is the title. A
- * candidate in another level-1 heading is refused later, in `isFire`.
+ * accepts, whatever its level, has its markers dropped by `asParagraph`, and
+ * the other lines are kept as they are. The copy goes through the prose
+ * rule's acronym reading, and a key it reports on such a heading's line is a
+ * candidate, unless the heading is the title. A candidate in another level-1
+ * heading is refused later, in `isFire`.
  *
  * @returns The candidates and every heading, or null when a key the prose
  *     findings name is missing from the copy, so the document is dropped.
@@ -253,12 +259,12 @@ function initialsOf(words: readonly string[], keepSmall: boolean): string {
     .join("");
 }
 
-/** The runs of Latin letters in a text. */
+/** The runs of ASCII letters A to Z, in either case, in a text. */
 function wordsOf(text: string): string[] {
   return text.match(/[A-Za-z]+/g) ?? [];
 }
 
-/** The words of a heading as the one-word refusal and gates 11 and 14 count them: Latin letters, with a hyphen kept inside a word. Empty when it has none. */
+/** The words of a heading as the one-word refusal and gates 11 and 14 count them: runs of ASCII letters A to Z, with a hyphen kept inside a word. Empty when it has none. */
 function headingWordsOf(head: string): string[] {
   return head.match(/[A-Za-z][A-Za-z-]*/g) ?? [];
 }
@@ -366,9 +372,12 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
 }
 
 /**
- * Gate 8: a run of the heading's words, between whole words equal to the
- * key, spells the key. Letters split by dots count as words, so `C.O.R.S.`
- * can spell itself, as the test for it shows.
+ * Gate 8: the heading's words are split at each whole word equal to the key.
+ * In a part before, between or after those words, a run of the key's length
+ * up to two words longer spells the key, as `sequenceSpells` reads it. So
+ * `## Council for the Oversight of Rail Services CORS rules` is reported,
+ * because its run is three words longer. Letters split by dots count as
+ * words, so `C.O.R.S.` can spell itself, as the test for it shows.
  */
 function gateHeadingSelfExpansion(head: string, key: string): boolean {
   let current: string[] = [];
@@ -387,8 +396,8 @@ function gateHeadingSelfExpansion(head: string, key: string): boolean {
 /** Gate 9: the key opens the heading as a label, before a colon, semicolon, bar, comma, spaced dash or spaced slash. */
 function gatePrefixLabel(head: string, key: string): boolean {
   const match = /^[^\p{L}]*?([A-Za-z]+(?:\.[A-Za-z]\.?)*)/u.exec(head);
-  // No match when a letter of another script comes before the first Latin
-  // word. The group is never undefined when there is a match.
+  // No match when a letter other than ASCII A to Z comes before the first
+  // ASCII word. The group is never undefined when there is a match.
   if (!match || (match[1] ?? "").replaceAll(".", "").toUpperCase() !== key) return false;
   const rest = head.slice(match[0].length);
   return /^\s*[:;|,\uFF1A\uFF1B]/.test(rest) || /^\s+[-\u2013\u2014]\s/.test(rest) || /^\s*\/\s/.test(rest);
