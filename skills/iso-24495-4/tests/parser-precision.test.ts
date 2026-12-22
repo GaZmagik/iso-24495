@@ -25,6 +25,11 @@ function newHeadings(text: string): string[] {
   return compareVersions(PRIOR, text, null).newHeadings.map(unit => unit.key);
 }
 
+/** The wording of each heading outside every list and quotation. */
+function rootHeadings(text: string): string[] {
+  return structure(text).headings.map(heading => heading.text);
+}
+
 describe("a fence inside a generic HTML block ends with the block", () => {
   // Issue 95 N6 and the variants reviews 104 and 105 found. Both renderers
   // hold the first fence line in the HTML block, so the second fence opens
@@ -327,4 +332,97 @@ describe("the text after a comment, instruction, declaration or CDATA section on
     expect(auditText(text, { markdown: true, fileName: "guide.md" }).map(finding => `${finding.rule}:${finding.line}`)).toContain("empty-signpost:8");
     expect(auditText(text, { markdown: true, fileName: "guide.md", frontMatter: false })).toEqual([]);
   });
+});
+
+describe("a list item with nothing after its marker", () => {
+  // When the line ends at the marker, CommonMark puts the item's content one
+  // column past it. A blank line straight after an empty item ends it. Both
+  // renderers show the fences below as code.
+  const guide = "# Guide\n\n";
+  const numbered = "## 1. A\n## 2. B\n";
+  const codeAfter: Record<string, string> = {
+    "a bullet, then a tilde fence one space in": guide + "-\n ~~~\n~~~\n~~~\n\n" + numbered,
+    "a bullet, then a backtick fence one space in": guide + "-\n ```\n```\n```\n\n" + numbered,
+    "an ordered marker, then a fence two spaces in": guide + "1.\n  ~~~\n~~~\n~~~\n\n" + numbered,
+    "a two-digit ordered marker, then a fence three spaces in": guide + "10.\n   ~~~\n~~~\n~~~\n\n" + numbered,
+    "a bullet and a blank line, then a fence two spaces in": guide + "-\n\n  ~~~\n~~~\n~~~\n\n" + numbered,
+  };
+  for (const [name, text] of Object.entries(codeAfter)) {
+    test(`${name}: the numbered headings are code, so a comparison lists none`, () => {
+      expect(headingTexts(text)).toEqual(["Guide"]);
+      expect(newHeadings(text)).toEqual(["Guide"]);
+    });
+  }
+
+  test("a signpost in that code is no signpost", () => {
+    for (const found of findings(guide + "-\n ~~~\n~~~\n~~~\n\n## See also\n")) {
+      expect(found.filter(finding => finding.startsWith("empty-signpost"))).toEqual([]);
+    }
+  });
+
+  test("a heading one space in stands outside the item", () => {
+    expect(rootHeadings(guide + "-\n ## A\n")).toEqual(["Guide", "A"]);
+    expect(rootHeadings(guide + "1.\n  ## A\n")).toEqual(["Guide", "A"]);
+  });
+
+  test("a blank line straight after the item ends it", () => {
+    expect(rootHeadings(guide + "-\n\n  ## A\n")).toEqual(["Guide", "A"]);
+    expect(rootHeadings(guide + ">\n-\n\n  ## A\n")).toEqual(["Guide", "A"]);
+    expect(rootHeadings(guide + "- \n\n  ## A\n")).toEqual(["Guide", "A"]);
+  });
+
+  test("an item with content keeps going past a blank line", () => {
+    expect(rootHeadings(guide + "- a\n\n  ## A\n")).toEqual(["Guide"]);
+  });
+
+  test("text that reaches inside the item gives it content", () => {
+    expect(rootHeadings(guide + "-\n  x\n\n  ## A\n")).toEqual(["Guide"]);
+  });
+
+  test("text short of the item's column stands outside it, as the empty item holds no paragraph", () => {
+    expect(rootHeadings(guide + "-\n x\n\n  ## A\n")).toEqual(["Guide", "A"]);
+    expect(structure(guide + "-\n x\n").paragraphs.map(block => block.lines)).toEqual([[""], ["x"]]);
+    expect(structure(guide + "1.\n  x\n").paragraphs.map(block => block.lines)).toEqual([[""], ["x"]]);
+  });
+
+  test("text after a marker with only spaces or a tab after it stays in the item, as before", () => {
+    expect(structure(guide + "-\t\n  x\n").paragraphs.map(block => block.lines)).toEqual([["", "x"]]);
+    expect(structure(guide + "-   \n  x\n").paragraphs.map(block => block.lines)).toEqual([["", "x"]]);
+  });
+
+  test("a code line below an empty item in a quotation is code, not opening text", () => {
+    const text = guide + "> -\n    ~~~\n";
+    expect(structure(text).code).toEqual([{ line: 4, text: "~~~" }]);
+    expect(readDocument(text).lines).toEqual(["# Guide", "", "", "", ""]);
+  });
+
+  test("four spaces short of the item's column are indented code, and the opening is unchanged", () => {
+    const text = guide + " 10.\n    ~~~\n";
+    expect(structure(text).code).toEqual([{ line: 4, text: "~~~" }]);
+    expect(readDocument(text).lines).toEqual(["# Guide", "", "", "", ""]);
+  });
+
+  test("a task box is content, so its item keeps going past a blank line", () => {
+    expect(rootHeadings(guide + "- [ ] \n\n  ## A\n")).toEqual(["Guide"]);
+  });
+
+  test("an empty item ends at a blank line, and the item holding it does not", () => {
+    expect(rootHeadings(guide + "- a\n\n  -\n\n  ## A\n")).toEqual(["Guide"]);
+    expect(rootHeadings(guide + "- -\n\n   ## A\n")).toEqual(["Guide"]);
+  });
+
+  // Empty items followed by more items, or by text after a blank line,
+  // still leave the signpost below them with nothing to point to.
+  const signposts: Record<string, [string, number]> = {
+    "an empty item before another item": [guide + "-\n- b\n\n## See also\n", 6],
+    "an empty item between two others": [guide + "- a\n-\n- c\n\n## See also\n", 7],
+    "an empty item, a blank line and text": [guide + "-\n\n  x\n\n## See also\n", 7],
+  };
+  for (const [name, [text, line]] of Object.entries(signposts)) {
+    test(`${name} leaves the signpost reported`, () => {
+      for (const found of findings(text)) {
+        expect(found).toContain(`empty-signpost:${line}`);
+      }
+    });
+  }
 });

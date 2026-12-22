@@ -374,6 +374,13 @@ interface ItemContainer {
   line: number;
   /** The column the item's content starts at. */
   column: number;
+  /**
+   * True while nothing but blank lines has followed the marker, on its own
+   * line or below. CommonMark ends such an item at a blank line.
+   */
+  empty: boolean;
+  /** True when the line ends at the marker, with no space after it. */
+  bare: boolean;
 }
 
 interface Parsed {
@@ -469,7 +476,8 @@ function matchOpen(line: string, stack: Container[]): { rest: string; matched: n
       continue;
     }
     if (isBlank(rest)) {
-      // A blank line does not end a list item.
+      // A blank line does not end a list item, unless the item is still empty.
+      if (container.empty) break;
       matched++;
       continue;
     }
@@ -489,9 +497,12 @@ function matchOpen(line: string, stack: Container[]): { rest: string; matched: n
  * CommonMark lets an ordered list interrupt a paragraph only when it starts at
  * 1, which is what keeps a hard-wrapped "2024." part of the sentence above it.
  * Five or more spaces after a marker begin indented code inside the item, so
- * the content column is the marker plus one space.
+ * the content column is the marker plus one space. So it is when the line
+ * ends at the marker. Where spaces or a tab follow a marker and nothing
+ * else does, the column is still counted from them, as before. That is a
+ * known limit: moving it changed only inputs the two renderers disagree on.
  */
-function listMarkerAt(line: string, midParagraph: boolean): { length: number; column: number } | null {
+function listMarkerAt(line: string, midParagraph: boolean): { length: number; column: number; empty: boolean; bare: boolean } | null {
   const [whole, indent, bullet, gap] = LIST_MARKER.exec(line) ?? [];
   if (whole === undefined || indent === undefined || bullet === undefined || gap === undefined) return null;
   // A marker with no content cannot interrupt a paragraph: CommonMark
@@ -507,8 +518,10 @@ function listMarkerAt(line: string, midParagraph: boolean): { length: number; co
   // Five or more spaces after a marker begin indented code inside the item, so
   // only one of them belongs to the marker and the rest stay as indentation.
   const consumed = spaces > 4 ? indent.length + bullet.length + 1 : whole.length;
-  const column = indent.length + bullet.length + (spaces > 4 ? 1 : spaces);
-  return { length: consumed, column };
+  const empty = isBlank(line.slice(whole.length));
+  const bare = spaces === 0;
+  const column = indent.length + bullet.length + (spaces > 4 || bare ? 1 : spaces);
+  return { length: consumed, column, empty, bare };
 }
 
 /** True when the text starts a block, so it cannot lazily continue a paragraph. */
@@ -615,6 +628,11 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     const { rest, matched } = matchOpen(line, stack);
     const allMatched = matched === stack.length;
     let text = rest;
+    // A line that reaches inside an item gives it content. A blank line stops
+    // at the first empty item, so it gives none.
+    for (const container of stack.slice(0, matched)) {
+      if (container.kind === "item") container.empty = false;
+    }
 
     if (rawCode !== null) {
       if (matched < rawCode.depth) rawCode = null;
@@ -696,7 +714,15 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // A paragraph continues without its markers repeated. Without this, a
     // wrapped quotation or list item became a second block, and the advice
     // about the paragraph a reader sees never arrived.
-    const lazy = !allMatched && paragraph !== null && !startsAnyBlock(rest);
+    // An empty item holds no paragraph for CommonMark, so no line continues
+    // one lazily inside it. Only the innermost container can be empty, since
+    // a line inside an item gives it content. This holds only where the line
+    // ends at the marker: after spaces or a tab the content column is still
+    // counted as before, and the lazy reading keeps text the renderers put
+    // in the item, such as "  x" below "-" and a tab, inside it.
+    const innermost = stack.at(-1);
+    const lazy = !allMatched && paragraph !== null && !startsAnyBlock(rest)
+      && !(innermost?.kind === "item" && innermost.empty && innermost.bare);
     let openedQuote = false;
     // Whether this line opened a quotation or list item, which closes any paragraph above.
     let openedContainer = false;
@@ -737,7 +763,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           const unordered = /^ {0,3}[-*+]/.test(consumed);
           const family = consumed.trim().replace(/\d+/g, "");
           const listId = stack.length === matched && previousItem?.kind === "item" && previousItem.marker === family ? previousItem.listId : i;
-          stack.push({ kind: "item", column: indentOf(consumed) + marker.column - indentOf(consumed), unordered, listId, marker: family, line: i });
+          stack.push({ kind: "item", column: indentOf(consumed) + marker.column - indentOf(consumed), unordered, listId, marker: family, line: i, empty: marker.empty, bare: marker.bare });
           openedContainer = true;
           if (unordered) items.push({ line: i + 1, depth: stack.filter(container => container.kind === "item" && container.unordered).length });
           continue;
