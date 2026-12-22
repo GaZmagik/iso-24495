@@ -751,6 +751,37 @@ describe("markup in the text after a comment, instruction, declaration or CDATA 
     "in a quotation": markup => title + "> " + markup.replaceAll("\n", "\n> ") + body,
     "in a list item": markup => title + "- " + markup.replaceAll("\n", "\n  ") + body,
   };
+  // Pull request 108, round 3 review. A task item's text starts with its
+  // checkbox, so a comment after it starts no HTML block: CommonMark reads
+  // the comment and the tags after it as inline HTML in a paragraph.
+  const task = "<!-- TODO for the maintainer --><kbd>Enter</kbd> confirms the calibration.";
+  const taskItems: Record<string, string> = {
+    "an open checkbox, as the review found": "- [ ] " + task,
+    "a ticked checkbox": "* [x] " + task,
+    "a checkbox ticked with a capital": "+ [X] " + task,
+    "a checkbox in a numbered item": "1. [ ] " + task,
+    "a checkbox in a quotation": "> - [ ] " + task,
+    "a checkbox in a nested item": "- Steps:\n  - [ ] " + task,
+    "an open checkbox, with the comment over two lines": "- [ ] <!-- TODO for\n  the maintainer --><kbd>Enter</kbd> confirms the calibration.",
+  };
+  for (const [name, item] of Object.entries(taskItems)) {
+    test(`a comment after ${name} is inline HTML, so the file is read`, () => {
+      const text = title + item + body;
+      for (const mode of MODES) {
+        expect(blocksInDoubt(text, mode)).toBe(false);
+      }
+      for (const found of findings(text)) {
+        expect(found.some(finding => finding.startsWith("link-text:"))).toBe(true);
+      }
+    });
+  }
+
+  test("a comment that starts an item's text, with no checkbox, still starts a block", () => {
+    for (const marker of ["- ", "1. ", "> - "]) {
+      setAsideInBothModes(title + marker + task + body);
+    }
+  });
+
   test("a tag after a browser's close sets the file aside when the block never closes", () => {
     setAsideInBothModes(title + "<?x>\n<span hidden>FX9</span>\n");
     setAsideInBothModes(title + "> <!-- c --!>\n> <span hidden>FX9</span>\n\nAfter words here.\n");

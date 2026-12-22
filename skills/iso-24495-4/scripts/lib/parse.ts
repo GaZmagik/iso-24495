@@ -599,6 +599,9 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // starts no block of its own and ends where a browser ends it.
   let invisible: OpenMarkup | null = null;
   let markupAfterMarkup = false;
+  // A comment after a task item's checkbox is inline HTML, not a block, so the
+  // text after it is no tail. True while such a comment is open.
+  let inlineMarkup = false;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
   // the reading is structural. A quotation holds each line until its own
@@ -685,7 +688,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           paragraph = null;
           continue;
         }
-        if (MARKUP_START.test(text)) markupAfterMarkup = true;
+        if (MARKUP_START.test(text) && !inlineMarkup) markupAfterMarkup = true;
         const tail = beforeUnclosedMarkup(text);
         // Markup the words open and leave open hides what follows from a
         // browser, on this line and the next, until it closes.
@@ -749,6 +752,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     let openedQuote = false;
     // Whether this line opened a quotation or list item, which closes any paragraph above.
     let openedContainer = false;
+    let checkbox = false;
     const previousItem = stack[matched];
     if (!lazy) {
       if (!allMatched) {
@@ -782,7 +786,9 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
         if (marker !== null) {
           paragraph = null;
           const consumed = text.slice(0, marker.length);
-          text = text.slice(marker.length).replace(TASK_MARKER, "");
+          const itemText = text.slice(marker.length);
+          text = itemText.replace(TASK_MARKER, "");
+          checkbox = text !== itemText;
           const unordered = /^ {0,3}[-*+]/.test(consumed);
           const family = consumed.trim().replace(/\d+/g, "");
           const listId = stack.length === matched && previousItem?.kind === "item" && previousItem.marker === family ? previousItem.listId : i;
@@ -837,6 +843,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       if (outside.until !== null || runsOn) {
         invisible = { until: outside.until, end, depth: stack.length };
       }
+      inlineMarkup = checkbox;
       text = outside.text;
       readable[i] = text;
       markup[i] = text;
@@ -845,7 +852,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       // Only spaces stand before the markup, so any text left followed it on
       // the line that closed it.
       if (text.trim() === "") continue;
-      if (MARKUP_START.test(text)) markupAfterMarkup = true;
+      if (MARKUP_START.test(text) && !checkbox) markupAfterMarkup = true;
       const tail = beforeUnclosedMarkup(text);
       // Markup the words open and leave open hides what follows from a
       // browser, on this line and the next, until it closes.
