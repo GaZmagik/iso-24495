@@ -104,6 +104,17 @@ const ALERT_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i;
 // for a space, though CommonMark keeps it as text.
 const STRICT_ALERT_MARKER = /^ {0,3}\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
 const ESCAPABLE = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/;
+// The start of a generic HTML block, CommonMark's sixth kind: one of these
+// tag names, opening or closing. It may interrupt a paragraph. The list is
+// commonmark.js 0.31.2's own. Only spaces and tabs count as space after the
+// name, so a no-break space leaves the line as text, as GitHub reads it.
+const HTML_BLOCK_NAMED = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|search|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t]|\/?>|$)/i;
+// The seventh kind: a line holding one complete open or closing tag of any
+// other name, and nothing after it but spaces. It cannot interrupt a
+// paragraph. An opening `pre`, `script`, `style` or `textarea` tag starts the
+// first kind instead, which ends at its own closing tag.
+const HTML_BLOCK_TAG_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/;
+const HTML_BLOCK_RAW_START = /^ {0,3}<(?:script|pre|textarea|style)(?:[ \t>]|$)/i;
 
 /**
  * A conservative single-line link reference definition.
@@ -505,7 +516,11 @@ function startsAnyBlock(text: string): boolean {
     || THEMATIC_BREAK.test(text)
     || FENCE_OPEN.test(text)
     || QUOTE_MARKER.test(text)
-    || LIST_MARKER.test(text);
+    || LIST_MARKER.test(text)
+    // A named HTML block interrupts a paragraph, so it ends the quotation or
+    // item above rather than carrying on in it. Read as a lazy line, it left
+    // the fence below it outside the block that holds it.
+    || HTML_BLOCK_NAMED.test(text);
 }
 
 function parse(lines: string[], reading: Reading = {}, structural = false): Parsed {
@@ -532,8 +547,18 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   let paragraph: ProseBlock | null = null;
   let paragraphDepth = 0;
   // `indent` is how far the opening fence stands in, and `block` takes the
-  // content lines when the reading is structural.
-  let fence: { char: string; length: number; indent: number; block: CodeBlock | null } | null = null;
+  // content lines when the reading is structural. `inHtml` is true when the
+  // fence opened inside a generic HTML block, where CommonMark reads no fence.
+  let fence: { char: string; length: number; indent: number; block: CodeBlock | null; inHtml: boolean } | null = null;
+  // The generic HTML block open on the line before, and how many containers
+  // hold it. Only where it ends is read from it: a fence opened inside it
+  // closes there, so the fences after it pair as a renderer pairs them. The
+  // lines inside it are read as they always were.
+  let html: { depth: number } | null = null;
+  // The last line that left a paragraph open for CommonMark although this
+  // reading opened none: a link definition or an alert label. A seventh-kind
+  // HTML tag on the next line continues that paragraph.
+  let textAbove = -1;
   // The indented code block being read, the index of its last line and the
   // containers it sits in. Blank lines between two of its lines belong to it.
   let indented: { block: CodeBlock; last: number; depth: number } | null = null;
@@ -561,6 +586,17 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     if (i <= tableUntil) continue;
 
     const line = expandTabs(source);
+    if (html !== null) {
+      // A generic HTML block ends at a blank line, or where a container that
+      // holds it ends. Containers this reading opened inside it never existed
+      // for CommonMark, so they end with it.
+      const outer = matchOpen(line, stack.slice(0, html.depth));
+      if (outer.matched < html.depth || isBlank(outer.rest)) {
+        if (fence?.inHtml === true) fence = null;
+        stack.length = Math.min(stack.length, html.depth);
+        html = null;
+      }
+    }
     const { rest, matched } = matchOpen(line, stack);
     const allMatched = matched === stack.length;
     let text = rest;
@@ -636,6 +672,8 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     // about the paragraph a reader sees never arrived.
     const lazy = !allMatched && paragraph !== null && !startsAnyBlock(rest);
     let openedQuote = false;
+    // Whether this line opened a quotation or list item, which closes any paragraph above.
+    let openedContainer = false;
     const previousItem = stack[matched];
     if (!lazy) {
       if (!allMatched) {
@@ -650,6 +688,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           const container: Container = { kind: "quote", column: 0 };
           stack.push(container);
           openedQuote = true;
+          openedContainer = true;
           if (structural && stack.length === 1) {
             const record: Quotation = { line: i + 1, end: i + 1, alert: null };
             quotations.push(record);
@@ -673,6 +712,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
           const family = consumed.trim().replace(/\d+/g, "");
           const listId = stack.length === matched && previousItem?.kind === "item" && previousItem.marker === family ? previousItem.listId : i;
           stack.push({ kind: "item", column: indentOf(consumed) + marker.column - indentOf(consumed), unordered, listId, marker: family, line: i });
+          openedContainer = true;
           if (unordered) items.push({ line: i + 1, depth: stack.filter(container => container.kind === "item" && container.unordered).length });
           continue;
         }
@@ -691,7 +731,22 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       // all the same, and keeps doing so.
       const kind = STRICT_ALERT_MARKER.exec(text)?.[1];
       if (quotation !== null && kind !== undefined) quotation.record.alert = kind.toUpperCase();
+      textAbove = i;
       continue;
+    }
+
+    // Where a generic HTML block starts. The line is read as before; what
+    // changes is that a fence inside the block ends with it. No block starts
+    // inside one. A lazy line always has a paragraph open, so the seventh
+    // kind cannot start there, and the sixth kind is never lazy. A paragraph
+    // CommonMark keeps open after a definition or label stays open on the
+    // next line too, unless that line opens a container, which closes it.
+    if (html === null) {
+      const textOpen = paragraph !== null || (textAbove === i - 1 && !openedContainer);
+      if (HTML_BLOCK_NAMED.test(text)
+        || (!textOpen && HTML_BLOCK_TAG_ALONE.test(text) && !HTML_BLOCK_RAW_START.test(text))) {
+        html = { depth: stack.length };
+      }
     }
 
     if (BLOCK_INVISIBLE_OPEN.test(text)) {
@@ -740,6 +795,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       }
       readable[i] = "";
       markup[i] = "";
+      textAbove = i;
       continue;
     }
 
@@ -750,7 +806,7 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       const block = structural ? { line: i + 1, lines: [] } : null;
       if (block !== null) code.push(block);
       if (structural) noteSteps(steps, i, stack);
-      fence = { char: opener.charAt(0), length: opener.length, indent: fenceIndent.length, block };
+      fence = { char: opener.charAt(0), length: opener.length, indent: fenceIndent.length, block, inHtml: html !== null };
       hidden.add(i);
       readable[i] = "";
       markup[i] = "";
