@@ -28,7 +28,9 @@ export const MEASURED_RIGHT_IN_100 = 86;
  * The `heading-acronym-undefined` findings, a heuristic: an acronym a
  * heading of level 2 to 6 uses before the document explains it. It ports the
  * frozen measurement detector, version 4, without change to what it decides.
- * `headingAcronyms` finds the candidates and `isFire` holds every refusal.
+ * A document `blocksInDoubt` names, or one whose copy loses a key the prose
+ * findings name, gives no finding. Otherwise `headingAcronyms` finds the
+ * candidates and `isFire` holds the other refusals.
  * Clause 2c's limits in the checklist say what it misses, and a regression
  * backs each of them.
  *
@@ -39,8 +41,8 @@ export const MEASURED_RIGHT_IN_100 = 86;
  *     the same reading of front matter as `prose`, applied to another text.
  * @param reading How front matter is read, the same as for `prose`. The block
  *     guard and the headings read the text this way too.
- * @returns One finding on the line of each reported heading, in document
- *     order. Empty when none, as for a text with no heading.
+ * @returns The findings, sorted by line. One heading can give more than one,
+ *     as the witness `two-keys-one-heading` shows. Empty when none.
  */
 export function headingAcronymViolations(
   text: string,
@@ -363,7 +365,11 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   return false;
 }
 
-/** Gate 8: a run of the heading's own words that crosses no use of the key spells the key. */
+/**
+ * Gate 8: a run of the heading's words, between whole words equal to the
+ * key, spells the key. Letters split by dots count as words, so `C.O.R.S.`
+ * can spell itself, as the test for it shows.
+ */
 function gateHeadingSelfExpansion(head: string, key: string): boolean {
   let current: string[] = [];
   const segments: string[][] = [current];
@@ -443,9 +449,10 @@ function gateTwoWordNamePhrase(head: string, key: string): boolean {
 }
 
 /**
- * Gate 18: on a line up to and including the heading, the key opens a round
- * bracket, ASCII or full width, straight after a letter of a non-Latin
- * script, which says what the key is.
+ * Gate 18: up to the heading's line, the key opens a round bracket, ASCII or
+ * full width, after a letter other than ASCII A to Z and any white space.
+ * That catches a gloss in another script, and also an accented Latin word,
+ * as the witnesses `unrelated-gloss` and `unrelated-gloss-chinese` show.
  */
 function gateNonLatinGloss(lines: readonly string[], key: string, headingLine: number): boolean {
   const before = lines.slice(0, headingLine).join("\n");

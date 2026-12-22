@@ -440,6 +440,78 @@ describe("the round 3 review's witnesses give what the frozen detector gave", ()
   });
 });
 
+/**
+ * The 53 new witnesses of the round 4 review and its 3 comment fixtures, with
+ * the findings the port gave and the frozen detector matched, as line and key.
+ */
+const ROUND_4_WITNESSES: ReadonlyArray<readonly [string, string, ReadonlyArray<readonly [number, string]>]> = [
+  ["only-prose", "# Service guide\n\nUse this guide to set up the service.\n\nThe CORS rules apply.\n", []],
+  ["h1-only", "# Service guide\n\nUse this guide to set up the service.\n\n# Configure CORS headers\n", []],
+  ["h2-capitals4", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["h3-capitals3", "# Service guide\n\nUse this guide to set up the service.\n\n### Install the PHP Mailer\n", [[5,"PHP"]]],
+  ["h4-capitals4", "# Service guide\n\nUse this guide to set up the service.\n\n#### Configure CORS headers\n", [[5,"CORS"]]],
+  ["h5-capitals4", "# Service guide\n\nUse this guide to set up the service.\n\n##### Configure CORS headers\n", [[5,"CORS"]]],
+  ["h6-capitals2", "# Service guide\n\nUse this guide to set up the service.\n\n###### Configure IP forwarding\n", [[5,"IP"]]],
+  ["h7", "# Service guide\n\nUse this guide to set up the service.\n\n####### Configure CORS headers\n", []],
+  ["ordinary-term", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure the sharding rules\n\nSet the allowed origins.\n", []],
+  ["uppercase-five", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORSX headers\n\nSet the allowed origins.\n", []],
+  ["uppercase-one", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure C headers\n\nSet the allowed origins.\n", []],
+  ["mixed-case", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure Cors headers\n\nSet the allowed origins.\n", []],
+  ["dotted-partial-one", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure C.ORS headers\n\nSet the allowed origins.\n", []],
+  ["dotted-partial-two", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CO.RS headers\n\nSet the allowed origins.\n", []],
+  ["dotted-partial-three", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure COR.S headers\n\nSet the allowed origins.\n", []],
+  ["two-headings", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n\n## Recent changes and TODO\n", [[5,"CORS"],[9,"TODO"]]],
+  ["list-continuation-two", "# Service guide\n\nUse this guide to set up the service.\n\n- Intro\n\n  ## Configure CORS headers\n", [[7,"CORS"]]],
+  ["list-continuation-three", "# Service guide\n\nUse this guide to set up the service.\n\n- Intro\n\n   ## Configure CORS headers\n", [[7,"CORS"]]],
+  ["list-continuation-four", "# Service guide\n\nUse this guide to set up the service.\n\n- Intro\n\n    ## Configure CORS headers\n", []],
+  ["quoted-underlined-shallow", "# Service guide\n\nUse this guide to set up the service.\n\n> Configure CORS headers\n> ---------------------\n", []],
+  ["quoted-underlined-shallow-control", "# Service guide\n\nUse this guide to set up the service.\n\nConfigure CORS headers\n---------------------\n", [[5,"CORS"]]],
+  ["one-word", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS\n\nSet the allowed origins.\n", []],
+  ["one-word-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Enable CORS\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["literal-parentheses", "# Service guide\n\nUse this guide to set up the service.\n\n## Origin rules (CORS)\n\nSet the allowed origins.\n", []],
+  ["literal-parentheses-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Origin rules CORS\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["colon-label", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS: allowed origins\n\nSet the allowed origins.\n", []],
+  ["colon-label-control", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS allowed origins\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["colon-medial", "# Service guide\n\nUse this guide to set up the service.\n\n## Fixing the error CORS: blocked\n\nSet the allowed origins.\n", []],
+  ["colon-medial-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Fixing the error CORS blocked\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["colon-with-digits-only", "# Service guide\n\nUse this guide to set up the service.\n\n## 123 CORS: blocked\n\nSet the allowed origins.\n", []],
+  ["colon-after-earlier-letter", "# Service guide\n\nUse this guide to set up the service.\n\n## Fixing 123 CORS: blocked\n\nSet the allowed origins.\n", []],
+  ["prefix-spaced-slash", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS / setup options\n\nSet the allowed origins.\n", []],
+  ["prefix-attached-slash", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS/ setup options\n\nSet the allowed origins.\n", []],
+  ["slash-item", "# Service guide\n\nUse this guide to set up the service.\n\n## Origins / CORS\n\nSet the allowed origins.\n", []],
+  ["slash-item-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Origins / CORS rules\n\nSet the allowed origins.\n", [[5,"CORS"]]],
+  ["false-expansion-code", "# Service guide\n\nUse this guide to set up the service.\n\n```txt\nCats Often Run Sideways (CORS)\n```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["false-expansion-code-control", "# Service guide\n\nUse this guide to set up the service.\n\n```txt\nCats Often Run Fast (CORS)\n```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["code-plain-definition", "# Service guide\n\nUse this guide to set up the service.\n\n    Cross Origin Resource Sharing (CORS)\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["code-plain-definition-control", "# Service guide\n\nUse this guide to set up the service.\n\n    Cross Origin Resource Functions (CORS)\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["bare-def-below", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n\nCross Origin Resource Sharing (CORS) is also discussed in the settings.\n", [[5,"CORS"]]],
+  ["prose-first", "# Service guide\n\nUse this guide to set up the service.\n\nThe CORS rules apply.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["shorter-prose-name", "# Service guide\n\nUse this guide to set up the service.\n\nThe CORS rules apply.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["after-guard-doubt", "# Service guide\n\nUse this guide to set up the service.\n\n<!--sample-->```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["refusal-skips-later-uses", "# Service guide\n\nUse this guide to set up the service.\n\n## CORS: allowed origins\n\nSet the allowed origins.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["refusal-skips-later-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Origin restrictions\n\nSet the allowed origins.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["unrelated-gloss", "# Service guide\n\nUse this guide to set up the service.\n\nTake some café (CORS).\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["unrelated-gloss-control", "# Service guide\n\nUse this guide to set up the service.\n\nTake some cafe (CORS).\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["gloss-with-space", "# Service guide\n\nUse this guide to set up the service.\n\nTake some café   (CORS).\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["no-closing-gloss", "# Service guide\n\nUse this guide to set up the service.\n\nTake some café (CORS.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["unrelated-gloss-chinese", "# Service guide\n\nUse this guide to set up the service.\n\n午饭 (CORS).\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["front-matter-prose-definition", "---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n# Service guide\n\nUse this guide to set up the service.\n\nThe CORS rules apply.\n", []],
+  ["front-matter-raw-definition", "---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["different-sentence", "# Service guide\n\nUse this guide to set up the service.\n\nFit the valve before you run the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["two-keys-one-heading", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure A*AL* and AL*B* headers\n", [[5,"AAL"],[5,"ALB"]]],
+  ["false-heading-expansion", "# Service guide\n\nUse this guide to set up the service.\n\n## Cats Often Run Sideways CORS rules\n", []],
+  ["false-heading-expansion-control", "# Service guide\n\nUse this guide to set up the service.\n\n## Cats Often Run Fast CORS rules\n", [[5,"CORS"]]],
+];
+
+describe("the round 4 review's witnesses give what the frozen detector gave", () => {
+  test("each of the 56 witnesses gives the frozen detector's findings", () => {
+    expect(ROUND_4_WITNESSES).toHaveLength(56);
+    for (const [name, text, expected] of ROUND_4_WITNESSES) {
+      expect(fires(text).map(finding => [finding.line, /"([^"]+)"/.exec(finding.detail)?.[1]]), name).toEqual(expected.map(([line, key]) => [line, key]));
+    }
+  });
+});
+
 describe("the shipped list of known acronyms", () => {
   const bytes = readFileSync(LIST_PATH);
   const lines = bytes.toString("utf8").split("\n");
