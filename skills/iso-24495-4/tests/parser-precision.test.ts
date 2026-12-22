@@ -394,6 +394,8 @@ describe("an HTML tag in a tail, whose attribute holds what looks like markup", 
     "a less-than that opens no tag": "<!-- Operator note -->a < !-- b",
     "a space after the equals sign": "<!-- Operator note --><a href=\"notes.md\" title= \"<!--\">here</a>",
     "spaces around the equals sign": "<!-- Operator note --><a href=\"notes.md\" title = \"<!--\">here</a>",
+    "a textarea holding a comment opener": "<!-- Operator note --><textarea><!--</textarea>",
+    "an xmp element holding a comment opener": "<!-- Operator note --><xmp><!--</xmp>",
   };
   for (const [name, line] of Object.entries(shown)) {
     test(`${name} hides nothing below it`, () => {
@@ -478,7 +480,6 @@ describe("an element in a tail that hides its words", () => {
     "a style of visibility hidden": "<span style=\"visibility:hidden\">Stock code FX9</span>",
     "a template": "<template>Stock code FX9</template>",
     "a script": "<script>Stock code FX9</script>",
-    "a style element": "<style>Stock code FX9</style>",
     "a noscript element": "<noscript>Stock code FX9</noscript>",
     "a noembed element": "<noembed>Stock code FX9</noembed>",
     "a noframes element": "<noframes>Stock code FX9</noframes>",
@@ -522,7 +523,6 @@ describe("an element in a tail that hides its words", () => {
     "a script holding a start tag of its own name": "<script>a<script>Stock code FX9</script> shown words",
     "a script holding an open quote": "<script>var s = \"<b title='Stock code FX9\";</script> shown words",
     "a script whose end tag is in capitals": "<script>a<b title='Stock code FX9</SCRIPT> shown words",
-    "a style element holding a start tag of its own name": "<style>a<style>Stock code FX9</style> shown words",
     "a title holding an open quote": "<title><b title='Stock code FX9</title> shown words",
   };
   for (const [name, element] of Object.entries(rawText)) {
@@ -597,6 +597,17 @@ describe("an element in a tail that hides its words", () => {
     "an SVG description": "<svg><desc>Stock code FX9</desc></svg> shown words",
     "bare text in an SVG element": "<svg>Stock code FX9</svg> shown words",
     "text an SVG element shows": "<svg><text>Stock code FX9</text></svg> shown words",
+    // A style element is a stylesheet, which can hide any words after it.
+    "a style element": "<style>Stock code FX9</style>",
+    "a stylesheet that hides the span after it": "<style>span{display:none}</style><span>Stock code FX9</span> shown words",
+    "a stylesheet that hides a class": "<style>.x{display:none}</style><span class=\"x\">Stock code FX9</span> shown words",
+    // A hiding name or attribute that the element's own style overrides.
+    "hidden overridden by display inline": "<span hidden style=\"display:inline\">Stock code FX9</span> shown words",
+    "a script with display block": "<script style=\"display:block\">Stock code FX9</script> shown words",
+    "a closed dialog with display block": "<dialog style=\"display:block\">Stock code FX9</dialog> shown words",
+    "an rp element with display inline": "<rp style=\"display:inline\">Stock code FX9</rp> shown words",
+    "hidden until found with content-visibility visible": "<span hidden=until-found style=\"content-visibility:visible\">Stock code FX9</span> shown words",
+    "a raw text element left open": "<textarea>Stock code FX9",
   };
   for (const [name, element] of Object.entries(unsure)) {
     test(`${name} sets the file aside`, () => {

@@ -1167,6 +1167,11 @@ function scanMarkup(text: string): MarkupScan {
         if (/visibility/i.test(tag.attributes.get("style") ?? "") && /visibility/i.test(text.slice(tag.end, elementEnd))) return unsure;
         hidden.push([at, elementEnd]);
         next = elementEnd;
+      } else if (RAW_TEXT_ELEMENTS.has(tag.name)) {
+        // Its words are shown, but what looks like markup in them opens nothing.
+        const elementEnd = endOfElement(text, tag);
+        if (elementEnd === -1) return unsure;
+        next = elementEnd;
       }
     }
     at = text.indexOf("<", next);
@@ -1189,14 +1194,18 @@ interface Tag {
 /**
  * Whether a browser may show some of an element's words and hide others, in
  * a way this reader does not follow: a closed details element shows only its
- * summary, an SVG element shows only its text elements, and a style written
- * with a reference, an escape, a comment or two display or visibility
- * declarations needs CSS to read.
+ * summary, an SVG element shows only its text elements, a style element can
+ * hide any words after it, and a style written with a reference, an escape,
+ * a comment or two display or visibility declarations needs CSS to read. An
+ * element hidden by its name or a hidden attribute can be shown again by its
+ * own display or visibility style.
  */
 function cannotTellWhatShows(tag: Tag): boolean {
   if (tag.name === "details" && !tag.attributes.has("open")) return true;
-  if (tag.name === "svg") return true;
+  if (tag.name === "svg" || tag.name === "style") return true;
   const style = tag.attributes.get("style") ?? "";
+  const hiddenByName = HIDING_ELEMENTS.has(tag.name) || tag.attributes.has("hidden") || tag.name === "dialog" && !tag.attributes.has("open");
+  if (hiddenByName && /display|visibility/i.test(style)) return true;
   if (/[&\\]|\/\*/.test(style)) return true;
   return (style.match(/(?:display|visibility)\s*:/gi)?.length ?? 0) > 1;
 }

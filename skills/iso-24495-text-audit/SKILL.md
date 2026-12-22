@@ -27,7 +27,7 @@ The audit reads Markdown as written and does not interpret raw HTML. It sets HTM
 
 The audit sets aside a document that meets one of four conditions on its plain text, each a known way for its reading to differ from CommonMark or a browser. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter, which CommonMark may read as a fence. A third is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
 
-The fourth is a line that starts or ends such markup, or a `<![CDATA[` section, and then leaves open a tag or an element that hides its words. A closed details element, an `<svg>` element or a style that needs CSS to read counts too. A browser can hide text below such a line, or hide only part of it.
+The fourth is a line that starts or ends such markup, or a `<![CDATA[` section, and then leaves open a tag or an element that hides its words. A closed details element, an `<svg>` or `<style>` element, or a style that needs CSS to read counts too. A browser can hide text below such a line, or hide only part of it.
 
 A set-aside document gets no finding. Each set-aside file is named on standard error with the reason, and listed under `setAside` in the `--json` report. It counts as a skipped entry, not a file read, and the exit code does not change. The Jev routes plan it no request. With `--before`, a comparison with any such version compares nothing, names each such version and its reason, and lists them under `notCompared`.
 
