@@ -1335,7 +1335,9 @@ test("a design send of a document with no title keeps the local finding and send
   }
 });
 
-// Issue 93: commonmark.js shows this title, which parse.ts reads as fenced code.
+// Issue 93: commonmark.js shows this title, which parse.ts once read as fenced
+// code. parse.ts now reads the comment's closing line as CommonMark does, so it
+// finds the title and the code below it, but the document stays set aside.
 test("a document whose fences parse.ts and CommonMark may pair differently gets no local finding and no plan, while another keeps its own", () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-doubt-"));
   try {
@@ -1346,7 +1348,7 @@ test("a document whose fences parse.ts and CommonMark may pair differently gets 
     const selected = selectDocuments(directory, directory);
     const byFile = new Map(selected.documents.map(document => [document.file, document.plan]));
     expect(byFile.has("doubtful.md")).toBe(false);
-    expect(planDocument(doubtful).findings.map(finding => finding.rule)).toEqual(["opening-title"]);
+    expect(planDocument(doubtful).findings.map(finding => finding.rule)).toEqual(["opening-prose"]);
     expect(byFile.get("untitled.md")).toEqual(planDocument(untitled));
   } finally {
     rmSync(directory, { recursive: true, force: true });

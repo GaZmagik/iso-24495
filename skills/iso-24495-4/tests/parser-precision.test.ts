@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { compareVersions } from "../scripts/lib/restructure.ts";
+import { designFindings, openingSection } from "../scripts/lib/design-checks.ts";
 import { readDocument, structure } from "../scripts/lib/parse.ts";
 
 // Each expectation here is what commonmark.js 0.31.2 and Bun 1.4.2 both
@@ -116,5 +117,214 @@ describe("a fence inside a generic HTML block ends with the block", () => {
     for (const found of findings(text)) {
       expect(found.filter(finding => /^(?:link-text|image-alt|generic-alt|wordy-phrase):/.test(finding))).toEqual([]);
     }
+  });
+});
+
+describe("the text after a comment, instruction, declaration or CDATA section on its closing line", () => {
+  // CommonMark ends these HTML blocks with the whole line that closes them,
+  // so the rest of that line is raw HTML: a browser shows its words, but no
+  // Markdown in it is read, and the next line starts afresh.
+  const guide = "# Guide\n\n";
+
+  test("issue 95 N1: a heading after a comment is text, so no signpost or new heading appears", () => {
+    const text = "# T\n\n<!-- c -->## See also\n";
+    expect(headingTexts(text)).toEqual(["T"]);
+    expect(newHeadings(text)).toEqual(["T"]);
+    for (const found of findings(text)) {
+      expect(found.filter(finding => finding.startsWith("empty-signpost"))).toEqual([]);
+    }
+  });
+
+  const noLinks: Record<string, string> = {
+    "issue 95 N2: a list item": "# T\n\n<!-- c -->- [click here](a.md)\n",
+    "a link definition, which defines nothing": guide + "<!-- c -->[a]: b.md\n\nSee [click here][a].\n",
+    "a list item after a comment over several lines": guide + "<!--\nc\n-->- [click here](a.md)\n",
+    "a quotation": guide + "<!-- c -->> [click here](a.md)\n",
+  };
+  for (const [name, text] of Object.entries(noLinks)) {
+    test(`${name} after a comment holds no link`, () => {
+      for (const found of findings(text)) {
+        expect(found.filter(finding => finding.startsWith("link-text"))).toEqual([]);
+      }
+    });
+  }
+
+  test("issue 95 N3: a table row after a comment starts no table", () => {
+    for (const found of findings("# T\n\n<!-- c -->| | B |\n|---|---|\n| 1 | 2 |\n")) {
+      expect(found.filter(finding => finding.startsWith("table-header"))).toEqual([]);
+    }
+  });
+
+  test("a Markdown image after a comment is text, so it has no alternative text to miss", () => {
+    for (const found of findings(guide + "<!-- c -->![](logo.png)\n")) {
+      expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
+    }
+  });
+
+  const noHeading: Record<string, string> = {
+    "a comment over several lines": guide + "<!--\nc\n-->## See also\n",
+    "a processing instruction": guide + "<?x?>## See also\n",
+    "a declaration": guide + "<!DOCTYPE x>## See also\n",
+    "a CDATA section": guide + "<![CDATA[x]]>## See also\n",
+    "a comment in a quotation": guide + "> <!-- c -->## See also\n",
+    "a comment in a list item": guide + "- <!-- c -->## See also\n",
+  };
+  for (const [name, text] of Object.entries(noHeading)) {
+    test(`${name} leaves the heading marker after it as text`, () => {
+      expect(headingTexts(text)).toEqual(["Guide"]);
+      for (const found of findings(text)) {
+        expect(found.filter(finding => finding.startsWith("empty-signpost"))).toEqual([]);
+      }
+    });
+  }
+
+  test("with front matter off, a comment's tail in the would-be front matter is no heading", () => {
+    const text = "---\nnote: |\n  <!-- c -->## See also\n---\n\n# T\n";
+    expect(structure(text, { frontMatter: false }).allHeadings.map(heading => heading.text)).toEqual(["T"]);
+    expect(auditText(text, { markdown: true, fileName: "guide.md", frontMatter: false }).map(finding => finding.rule)).not.toContain("empty-signpost");
+  });
+
+  // The line after the tail starts a paragraph of its own, so an underline
+  // under it makes a heading of that line alone.
+  const setext: Record<string, [string, number]> = {
+    "a dashed underline": [guide + "<!-- c --> intro\nSee also\n--------\n", 4],
+    "an underline of equals signs": [guide + "<!-- c --> intro\nSee also\n========\n", 4],
+    "a CDATA section over several lines": [guide + "<![CDATA[\nx\n]]>\nSee also\n--------\n", 6],
+    "a CDATA section with a tail": [guide + "<![CDATA[x]]> intro\nSee also\n--------\n", 4],
+  };
+  for (const [name, [text, line]] of Object.entries(setext)) {
+    test(`${name} under the line after a tail makes a heading of that line`, () => {
+      expect(headingTexts(text)).toEqual(["Guide", "See also"]);
+      for (const found of findings(text)) {
+        expect(found).toContain(`empty-signpost:${line}`);
+      }
+    });
+  }
+
+  test("a dashed line straight after a tail is a thematic break, not an underline", () => {
+    expect(headingTexts(guide + "<!-- c --> intro\n--------\n")).toEqual(["Guide"]);
+  });
+
+  test("the words in a tail are still read, as a reader sees them", () => {
+    for (const found of findings(guide + "<!-- hidden --> The supplier shall comply with the terms.\n")) {
+      expect(found).toContain("legalese:3");
+    }
+    for (const found of findings(guide + "<!-- hidden --> In order to proceed,\nopen the green door.\n")) {
+      expect(found).toContain("wordy-phrase:3");
+    }
+  });
+
+  test("an HTML image in a tail is still an image, so its missing text is reported", () => {
+    for (const found of findings(guide + "<!-- c --><img src=\"logo.png\">\n")) {
+      expect(found).toContain("image-alt:3");
+    }
+  });
+
+  test("a tail of spaces leaves the next line to start a heading", () => {
+    for (const found of findings(guide + "<!-- c -->   \n## See also\n")) {
+      expect(found).toContain("empty-signpost:4");
+    }
+  });
+
+  // A browser ends a comment at "--!>" and an instruction at ">", but the
+  // HTML block runs on to "-->" or "?>". The lines between are words a reader
+  // sees, with no Markdown read in them.
+  const runsOn: Record<string, string> = {
+    "a comment closed with --!>": guide + "<!-- c --!>\n## A\n\n## B -->\n\n## C\n",
+    "an instruction closed with >": guide + "<?x>\n## A\n?>\n## C\n",
+  };
+  for (const [name, text] of Object.entries(runsOn)) {
+    test(`${name} hides no heading after the end of its block, and shows none before it`, () => {
+      expect(headingTexts(text)).toEqual(["Guide", "C"]);
+    });
+  }
+
+  test("a CDATA section's block runs on to ]]>, past a > inside it", () => {
+    expect(headingTexts(guide + "<![CDATA[\na > b\n## X\n]]>\n## Y\n")).toEqual(["Guide", "Y"]);
+  });
+
+  test("a browser ends a CDATA section at its first >, so the words after that are read", () => {
+    for (const found of findings(guide + "<![CDATA[x > The supplier shall comply with the terms.\n]]>\n")) {
+      expect(found).toContain("legalese:3");
+    }
+  });
+
+  test("a comment opened in a tail and left open hides the rest of the line, as a browser does", () => {
+    for (const found of findings(guide + "<!-- a --> Fine. <!-- The supplier shall comply with the terms.\n")) {
+      expect(found.filter(finding => finding.startsWith("legalese"))).toEqual([]);
+    }
+  });
+
+  test("a comment a tail leaves open hides the lines after it until it closes, as the base read it", () => {
+    for (const found of findings(guide + "<!-- a --> Fine. <!-- b\nThe supplier shall comply with the terms.\n-->\n")) {
+      expect(found.filter(finding => finding.startsWith("legalese"))).toEqual([]);
+    }
+    expect(readDocument(guide + "<?first>\n<?second\n?>\n").lines.slice(3, 5)).toEqual(["", ""]);
+  });
+
+  test("an abrupt comment in a tail is closed, so the words after it are read", () => {
+    for (const found of findings(guide + "<!-- a --> Fine. <!--> The supplier shall comply with the terms.\n")) {
+      expect(found).toContain("legalese:3");
+    }
+  });
+
+  test("an unfinished tag in an ordinary paragraph is text, so its words are read", () => {
+    for (const found of findings(guide + "Compare a <b The supplier shall comply with the terms.\n")) {
+      expect(found).toContain("legalese:3");
+    }
+  });
+
+  // What a reader sees under the title decides the opening-prose question.
+  const noOpeningProse: Record<string, string> = {
+    "an instruction opened on a run-on line and left open": guide + "<?first>\n<?second words\n?>\n\n## Next\n",
+    "an unfinished tag that starts a generic HTML block": guide + "<!-- c -->~~~\n\n<div\n~~~\n# Planted\n\n## Next\n",
+  };
+  for (const [name, text] of Object.entries(noOpeningProse)) {
+    test(`${name} shows no opening prose`, () => {
+      for (const reading of MODES) {
+        expect(designFindings(text, reading, openingSection(text, reading)).map(finding => finding.rule)).toContain("opening-prose");
+      }
+    });
+  }
+
+  test("a tail with words is opening prose, as a reader sees it", () => {
+    const text = guide + "<!-- c --> An opening sentence.\n\n## Next\n";
+    expect(designFindings(text, {}, openingSection(text)).map(finding => finding.rule)).not.toContain("opening-prose");
+  });
+
+  test("a comment opened and closed on run-on lines leaves the block running on to its own end", () => {
+    expect(headingTexts(guide + "<?x>\na <!-- b\nc -->\n## X\n?>\n## Y\n")).toEqual(["Guide", "Y"]);
+  });
+
+  test("a block of that kind ends with the quotation that holds it", () => {
+    expect(headingTexts(guide + "> <!-- c --!>\n> ## A\n## C\n")).toEqual(["Guide", "C"]);
+  });
+
+  test("the words between the browser's close and the block's end are read, but hold no link", () => {
+    const text = guide + "<!-- c --!>\nThe supplier shall comply with the terms.\n[click here](a.md)\n";
+    for (const found of findings(text)) {
+      expect(found).toContain("legalese:4");
+      expect(found.filter(finding => finding.startsWith("link-text"))).toEqual([]);
+    }
+  });
+
+  test("a CDATA opener inside a generic HTML block is a line of that block, so the heading after the blank line stays", () => {
+    expect(headingTexts(guide + "<div>\n<![CDATA[\n\n## See also\n")).toEqual(["Guide", "See also"]);
+  });
+
+  test("a comment closed with --!> inside a generic HTML block ends there, and the block ends at its blank line", () => {
+    expect(headingTexts(guide + "<div>\n<!-- c --!>~~~\n~~~\n# Planted\n\n## See also\n")).toEqual(["Guide", "See also"]);
+  });
+
+  test("a comment opened inside a generic HTML block still hides what follows, as a browser does", () => {
+    expect(headingTexts(guide + "<div>\n<!--\n\n## See also\n")).toEqual(["Guide"]);
+  });
+
+  // Issue 95 N5 already matched both renderers: with front matter on, the
+  // comment sits in it; with it off, the comment runs to the end of the text.
+  test("issue 95 N5: an unclosed comment in front matter hides nothing after it", () => {
+    const text = "---\nnote: |\n  <!--\n---\n\n# T\n\n## See also\n";
+    expect(auditText(text, { markdown: true, fileName: "guide.md" }).map(finding => `${finding.rule}:${finding.line}`)).toContain("empty-signpost:8");
+    expect(auditText(text, { markdown: true, fileName: "guide.md", frontMatter: false })).toEqual([]);
   });
 });

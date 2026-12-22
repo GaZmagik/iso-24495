@@ -92,12 +92,13 @@ const TASK_MARKER = /^\[[ xX]\][ \t]+/;
 const TABLE_DIVIDER = /^\|?[\s:|-]*-[\s:|-]*\|?$/;
 // GitHub renders "> [!WARNING]" as an alert. The marker is a label, not a
 // sentence, so it is skipped while the warning beneath it is measured.
-// Markup a reader never meets. A comment, a declaration or a processing
-// instruction interrupts a paragraph, as CommonMark says an HTML block
-// does. A link reference definition cannot interrupt one, so it counts
-// only where a paragraph is not already open. A footnote body is visible,
-// which is why its label starts with "^" and it is not here.
-const BLOCK_INVISIBLE_OPEN = /^ {0,3}(?:<!--|<\?|<![A-Z])/;
+// Markup a reader never meets. A comment, a declaration, a processing
+// instruction or a CDATA section interrupts a paragraph, as CommonMark says
+// an HTML block does. A link reference definition cannot interrupt one, so
+// it counts only where a paragraph is not already open. A footnote body is
+// visible, which is why its label starts with "^" and it is not here.
+const BLOCK_INVISIBLE_OPEN = /^ {0,3}(?:<!--|<\?|<![A-Z]|<!\[CDATA\[)/;
+const CDATA_OPEN = /^ {0,3}<!\[CDATA\[/;
 const ALERT_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i;
 // The marker as the structural reading names an alert: up to three spaces
 // before it and only spaces or tabs after. Trimming took a no-break space
@@ -563,12 +564,26 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
   // containers it sits in. Blank lines between two of its lines belong to it.
   let indented: { block: CodeBlock; last: number; depth: number } | null = null;
   let tableUntil = -1;
-  let invisible: { until: string; depth: number } | null = null;
+  // A comment, instruction, declaration or CDATA section still open, and how
+  // many containers hold it. `until` is the markup a browser ends it at, and
+  // nothing before that is shown. `end` is what ends its HTML block for
+  // CommonMark. That can come later: a comment closed with "--!>" runs on to
+  // "-->", and an instruction closed with ">" runs on to "?>". Between the
+  // two, `until` is null: a browser shows the words, but no Markdown in them
+  // is read. `end` is null inside a generic HTML block, where the markup
+  // starts no block of its own and ends where a browser ends it.
+  let invisible: OpenMarkup | null = null;
   let rawCode: { closing: RegExp; depth: number } | null = null;
   // The quotation outside every container that the line before stood in, if
   // the reading is structural. A quotation holds each line until its own
   // marker has left the stack.
   let quotation: { container: Container; record: Quotation } | null = null;
+
+  // Where each line of prose is recorded, shared with addProse.
+  const prose: ProseRecord = { paragraphs, structural, steps, rootLines, navigationLines, blocks };
+  // The paragraphs that start inside a generic HTML block, where a browser
+  // reads what the lines hold as HTML.
+  const insideHtml = new Set<ProseBlock>();
 
   for (const [i, source] of lines.entries()) {
     if (quotation !== null && stack[0] === quotation.container) {
@@ -620,20 +635,31 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
         paragraph = null;
         stack.length = matched;
       } else {
-        const outside = withoutInvisible(text, invisible.until);
-        if (outside.until !== null) {
-          readable[i] = "";
-          markup[i] = "";
-          continue;
+        const { until, end, depth }: OpenMarkup = invisible;
+        // A browser closes the markup no later than CommonMark ends the block.
+        const ends: boolean = end === null || text.includes(end);
+        if (until !== null) {
+          const outside = withoutInvisible(text, until);
+          if (outside.until !== null) {
+            readable[i] = "";
+            markup[i] = "";
+            continue;
+          }
+          text = outside.text;
         }
-        invisible = null;
-        text = outside.text;
+        invisible = ends ? null : { until: null, end, depth };
         readable[i] = text;
         markup[i] = text;
         if (text.trim() === "") {
           paragraph = null;
           continue;
         }
+        const tail = beforeUnclosedMarkup(text);
+        // Markup the words open and leave open hides what follows from a
+        // browser, on this line and the next, until it closes.
+        if (tail.until !== null) invisible = { until: tail.until, end: ends ? null : end, depth };
+        addProse(prose, null, stack, i, literalTail(tail.text));
+        continue;
       }
     }
 
@@ -749,19 +775,33 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
       }
     }
 
-    if (BLOCK_INVISIBLE_OPEN.test(text)) {
+    // Inside a generic HTML block a CDATA section starts no block, so it is
+    // read as the base read it, as a line of that block. A comment there
+    // still hides what follows it, as it always did: a browser hides the
+    // rest of an unclosed comment, whatever CommonMark makes of the lines.
+    if (BLOCK_INVISIBLE_OPEN.test(text) && (html === null || !CDATA_OPEN.test(text))) {
+      const end = html === null ? htmlBlockEnd(text) : null;
+      const runsOn = end !== null && !text.includes(end);
       const outside = withoutInvisible(text, null);
-      text = outside.text;
       // The block belongs to its current containers. If they end before its
       // closing marker, visible text outside them must not disappear with it.
-      if (outside.until !== null) {
-        invisible = { until: outside.until, depth: stack.length };
+      if (outside.until !== null || runsOn) {
+        invisible = { until: outside.until, end, depth: stack.length };
       }
+      text = outside.text;
       readable[i] = text;
       markup[i] = text;
       // Invisible markup interrupts a paragraph, so the halves stay separate.
       paragraph = null;
+      // Only spaces stand before the markup, so any text left followed it on
+      // the line that closed it.
       if (text.trim() === "") continue;
+      const tail = beforeUnclosedMarkup(text);
+      // Markup the words open and leave open hides what follows from a
+      // browser, on this line and the next, until it closes.
+      if (tail.until !== null) invisible = { until: tail.until, end: runsOn ? end : null, depth: stack.length };
+      addProse(prose, null, stack, i, literalTail(tail.text));
+      continue;
     }
     // Structural rules exclude raw HTML code specimens. The calibrated reading stays unchanged.
     const rawOpen = structural ? /^ {0,3}<(pre|script|style|textarea)(?=[\s>])/i.exec(text) : null;
@@ -910,16 +950,12 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     }
 
     if (paragraph === null) {
-      paragraph = { line: i + 1, lines: [] };
       paragraphDepth = stack.length;
-      paragraphs.push(paragraph);
-      if (structural) noteSteps(steps, i, stack);
+      paragraph = addProse(prose, null, stack, i, text);
+      if (html !== null) insideHtml.add(paragraph);
+    } else {
+      addProse(prose, paragraph, stack, i, text);
     }
-    if (stack.length === 0) rootLines.add(i);
-    if (!stack.some(container => container.kind === "quote")) navigationLines.add(i);
-    const list = stack.find(container => container.kind === "item");
-    blocks.set(i, { id: list?.listId ?? paragraph.line - 1, kind: list === undefined ? "paragraph" : "list", data: true });
-    paragraph.lines.push(text.trimStart());
   }
   if (quotation !== null && stack[0] === quotation.container) quotation.record.end = lines.length;
 
@@ -934,13 +970,102 @@ function parse(lines: string[], reading: Reading = {}, structural = false): Pars
     for (const [offset, shown] of withTags.entries()) {
       markup[block.line - 1 + offset] = shown;
     }
-    block.lines = visibleInline(source).split("\n");
+    // A browser reads an unfinished tag in an HTML block as running on to
+    // the next ">", so the words in it are never shown, and they are not
+    // prose. The line readings keep them, as they always did, so the opening
+    // a Jev audit reads is unchanged.
+    block.lines = visibleInline(insideHtml.has(block) ? withoutUnfinishedTag(source) : source).split("\n");
   }
   for (const heading of found) {
     heading.text = visibleText(heading.text, references);
   }
 
   return { paragraphs, headings: found, hidden, tables, readable, markup, references, destinations, rootLines, navigationLines, rootHeadingLines, items, blocks, tableRows, code, steps, quotations };
+}
+
+/** A comment, instruction, declaration or CDATA section still open; see `invisible` in parse. */
+interface OpenMarkup {
+  until: string | null;
+  end: string | null;
+  depth: number;
+}
+
+/** Where a parse records its paragraphs and the lines they stand on. */
+interface ProseRecord {
+  paragraphs: ProseBlock[];
+  structural: boolean;
+  steps: Map<number, ListStep[]>;
+  rootLines: Set<number>;
+  navigationLines: Set<number>;
+  blocks: Map<number, { id: number; kind: "paragraph" | "list" | "table"; data: boolean }>;
+}
+
+/**
+ * Adds a line of prose to a paragraph, or opens a paragraph with it.
+ *
+ * @param paragraph The paragraph open on the line before, or null to open one.
+ * @returns The paragraph the line now stands in.
+ */
+function addProse(record: ProseRecord, paragraph: ProseBlock | null, stack: readonly Container[], index: number, text: string): ProseBlock {
+  let block = paragraph;
+  if (block === null) {
+    block = { line: index + 1, lines: [] };
+    record.paragraphs.push(block);
+    if (record.structural) noteSteps(record.steps, index, stack);
+  }
+  if (stack.length === 0) record.rootLines.add(index);
+  if (!stack.some(container => container.kind === "quote")) record.navigationLines.add(index);
+  const list = stack.find(container => container.kind === "item");
+  record.blocks.set(index, { id: list?.listId ?? block.line - 1, kind: list === undefined ? "paragraph" : "list", data: true });
+  block.lines.push(text.trimStart());
+  return block;
+}
+
+/**
+ * The rest of the line that closes a comment, instruction, declaration or
+ * CDATA section, as prose.
+ *
+ * CommonMark keeps the whole line in that HTML block, so a browser shows its
+ * words but no Markdown in them is read. The line is a paragraph of its own,
+ * and the next line starts afresh. Its brackets and pipes become spaces, so it
+ * holds no link, image or table row. Its HTML tags stay, because a browser
+ * still reads them.
+ */
+function literalTail(text: string): string {
+  return text.replace(/[[\]|]/g, " ");
+}
+
+/**
+ * The text before the first comment, instruction, declaration or CDATA
+ * section that a line opens and does not close, which a browser hides with
+ * the rest of the line.
+ *
+ * @returns The text before it, and the markup a browser ends it at, or null
+ *     when the line closes all it opens.
+ */
+function beforeUnclosedMarkup(text: string): { text: string; until: string | null } {
+  const opener = /<!--|<\?|<![A-Za-z[]/g;
+  let match = opener.exec(text);
+  while (match !== null) {
+    const afterOpener = match.index + match[0].length;
+    const abrupt = match[0] === "<!--" ? abruptCommentClose(text.slice(afterOpener)) : 0;
+    const close = match[0] === "<!--" ? "-->" : ">";
+    const closing = abrupt > 0 ? { at: afterOpener, length: abrupt } : closingMarkup(text, close, afterOpener);
+    if (closing === null) return { text: text.slice(0, match.index), until: close };
+    opener.lastIndex = closing.at + closing.length;
+    match = opener.exec(text);
+  }
+  return { text, until: null };
+}
+
+/** The text with a tag that is still open at its end made spaces, line breaks kept. */
+function withoutUnfinishedTag(text: string): string {
+  // Only a tag opened after the last ">" is unfinished. Looking there alone
+  // keeps the work in proportion to the length of the text.
+  const after = text.lastIndexOf(">") + 1;
+  const start = text.slice(after).search(/<\/?[A-Za-z]/);
+  if (start === -1) return text;
+  return text.slice(0, after + start) + text.slice(after + start).replace(/[^\n]/g, " ");
 }
 
 /**
@@ -1085,7 +1210,20 @@ function nextContent(lines: string[], index: number, stack: Container[]): string
 }
 
 /**
- * Remove comments, declarations and processing instructions from a line.
+ * What ends the HTML block a comment, instruction, declaration or CDATA
+ * section starts, as commonmark.js 0.31.2 has it. The block ends with the
+ * first line that holds this text, opening line included.
+ */
+function htmlBlockEnd(text: string): string {
+  const opener = BLOCK_INVISIBLE_OPEN.exec(text)?.[0].trimStart();
+  if (opener === "<!--") return "-->";
+  if (opener === "<?") return "?>";
+  return opener === "<![CDATA[" ? "]]>" : ">";
+}
+
+/**
+ * Remove comments, declarations, processing instructions and CDATA sections
+ * from a line.
  *
  * Each is a span rather than a line: "<!-- hidden --> The supplier shall
  * comply." holds one and a sentence, and discarding the whole line took the
@@ -1101,7 +1239,7 @@ function withoutInvisible(
     return { text: text.slice(closing.at + closing.length), until: null };
   }
 
-  const opening = /^ {0,3}(<!--|<\?|<![A-Z])/.exec(text);
+  const opening = /^ {0,3}(<!--|<\?|<![A-Z]|<!\[CDATA\[)/.exec(text);
   if (opening === null) return { text, until: null };
   const abrupt = opening[1] === "<!--"
     ? abruptCommentClose(text.slice(opening.index + opening[0].length))
@@ -1111,6 +1249,8 @@ function withoutInvisible(
       + text.slice(opening[0].length + abrupt);
     return { text: outside, until: null };
   }
+  // A browser reads a CDATA section in an HTML page as a malformed comment,
+  // which ends at the first ">", as an instruction or declaration does.
   const close = opening[1] === "<!--" ? "-->" : ">";
   const closing = closingMarkup(text, close, opening[0].length);
   const before = text.slice(0, opening.index);

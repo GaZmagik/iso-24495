@@ -1546,8 +1546,11 @@ ${sentence}`)
     expect(auditText(["<!--", "[](https://example.com)", "-->", "Body."].join(BREAK)))
       .toEqual([]);
 
+    // The rest of the line that closes a comment is raw HTML to CommonMark: a
+    // browser shows its words, but the brackets are text, not a link.
     const tail = "<!-- hidden --> [](https://example.com)";
-    expect(rulesFor(tail)).toContain("link-text");
+    expect(rulesFor(tail)).not.toContain("link-text");
+    expect(rulesFor("<!-- hidden --> The supplier shall comply with the terms.")).toContain("legalese");
   });
 
   test("line rules distinguish Markdown examples from working links", () => {
