@@ -1335,7 +1335,9 @@ test("a design send of a document with no title keeps the local finding and send
   }
 });
 
-// Issue 93: commonmark.js shows this title, which parse.ts reads as fenced code.
+// Issue 93: commonmark.js shows this title, which parse.ts once read as fenced
+// code. parse.ts now reads the comment's closing line as CommonMark does, so it
+// finds the title and the code below it, but the document stays set aside.
 test("a document whose fences parse.ts and CommonMark may pair differently gets no local finding and no plan, while another keeps its own", () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-doubt-"));
   try {
@@ -1346,7 +1348,7 @@ test("a document whose fences parse.ts and CommonMark may pair differently gets 
     const selected = selectDocuments(directory, directory);
     const byFile = new Map(selected.documents.map(document => [document.file, document.plan]));
     expect(byFile.has("doubtful.md")).toBe(false);
-    expect(planDocument(doubtful).findings.map(finding => finding.rule)).toEqual(["opening-title"]);
+    expect(planDocument(doubtful).findings.map(finding => finding.rule)).toEqual(["opening-prose"]);
     expect(byFile.get("untitled.md")).toEqual(planDocument(untitled));
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -1358,7 +1360,7 @@ test("every route sets a doubtful document aside by name, counts it as skipped, 
   try {
     writeFileSync(join(directory, "doubt.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nSome words here for a reader.\n");
     writeFileSync(join(directory, "plain.md"), "# T\n\nVersion 1.0\n\nWords.\n");
-    const reason = "set aside, because its code blocks may be read differently from CommonMark";
+    const reason = "set aside, because its structure may be read differently from CommonMark";
     const selected = selectDocuments(directory, directory);
     expect(selected.documents.map(document => document.file)).toEqual(["plain.md"]);
     expect(selected.skipped).toEqual([join(directory, "doubt.md")]);
@@ -1405,7 +1407,7 @@ test("a send whose every document is set aside makes no transport call and says 
     };
     const exit = await runAuditCli("design", ["bun", "cli", directory, "--project-dir", directory, "--send", "--yes"], text => out.push(text), text => err.push(text), dependencies);
     expect([sent, scheduled]).toEqual([0, 0]);
-    expect(err.join("\n")).toContain("warning: set aside, because its code blocks may be read differently from CommonMark:");
+    expect(err.join("\n")).toContain("warning: set aside, because its structure may be read differently from CommonMark:");
     expect(exit).toBe(0);
     expect(err).toContain("Every selected document was set aside, so no request was sent.");
     expect(out.join("\n")).toContain("Total: 0 requests");
@@ -1449,7 +1451,7 @@ test("a send with a set-aside document and an unreadable one does not claim ever
         : await runDesignCli(argv, text => out.push(text), text => err.push(text), dependencies);
       expect(exit, mode).toBe(0);
       expect([sent, scheduled], mode).toEqual([0, 0]);
-      expect(err.join("\n"), mode).toContain("warning: set aside, because its code blocks may be read differently from CommonMark:");
+      expect(err.join("\n"), mode).toContain("warning: set aside, because its structure may be read differently from CommonMark:");
       expect(err.join("\n"), mode).toContain("warning: skipped unreadable entry:");
       expect(err, mode).not.toContain("Every selected document was set aside, so no request was sent.");
       expect(err, mode).toContain("Every selected document was set aside or skipped, so no request was sent.");
@@ -1497,10 +1499,10 @@ test("a comparison whose original is set aside names it and the reason, and comp
     const out: string[] = [];
     const exit = await runTextCli(["bun", "cli", join(directory, "new.md"), "--before", join(directory, "old.md"), "--project-dir", directory, "--json", join(directory, "report.json")], text => out.push(text), () => {});
     expect(exit).toBe(0);
-    expect(out.join("\n")).toContain("Not compared: the original `old.md` was set aside, because its code blocks may be read differently from CommonMark.");
+    expect(out.join("\n")).toContain("Not compared: the original `old.md` was set aside, because its structure may be read differently from CommonMark.");
     expect(out.join("\n")).not.toContain("Kept 0");
     const report = JSON.parse(readFileSync(join(directory, "report.json"), "utf8"));
-    expect(report.restructure.notCompared).toEqual([{ version: "before", path: "old.md", reason: "set aside, because its code blocks may be read differently from CommonMark" }]);
+    expect(report.restructure.notCompared).toEqual([{ version: "before", path: "old.md", reason: "set aside, because its structure may be read differently from CommonMark" }]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

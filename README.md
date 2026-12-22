@@ -138,11 +138,30 @@ The user-invoked audits also read headings to check for a title and opening pros
 
 The parser is checked against the CommonMark reference implementation. 302 documents are recorded in `skills/iso-24495-4/tests/fixtures/reference-blocks.ts`, and every one that this engine reads differently carries the reason why. The reference is not a dependency: it was installed outside the repository, asked once, and its answers kept.
 
-Three conditions on a document's plain text are known to go with this engine reading code blocks differently from CommonMark. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence inside front matter, which CommonMark, having no front matter, may read as a fence. The last is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+Four conditions on a document's plain text are known to go with this engine reading its structure differently from CommonMark or a browser. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence inside front matter, which CommonMark, having no front matter, may read as a fence. A third is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+
+The fourth is a tag or further markup after a comment, an instruction, a declaration or a `<![CDATA[` section, in the HTML block that it starts. An example is `<!-- note --><span hidden>`. A browser can hide or show such text in ways the engine does not follow. Such a line shown as code, in a fence or indented, does not count.
 
 Every audit sets aside a document that meets one of these conditions. It names the file and the reason, and gives it no finding and no Jev request. The text, corpus and design audits count it as a skipped entry, not a file read. The pull request audit says it did not check such a description, and still exits 0.
 
 Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The conditions are broad, so some documents that only resemble them are set aside too, such as one with a raw element start tag in inline code. They are not every way the two readers differ, and issue #95 records others.
+
+Three kinds of difference are now fixed. A fence inside a generic HTML block, such as one that `<div>` opens, now ends where the block ends. Where a comment, a processing instruction, a declaration or a `<![CDATA[` section starts an HTML block, the rest of its closing line is read as text, as CommonMark reads it. It holds no fence, Markdown link, image, table row or heading, and it joins no line below it.
+
+The first condition above still sets aside a document with a fence after a comment, an instruction or a declaration. A fence after a `<![CDATA[` section is read as text.
+
+A list item whose line ends at its marker now takes its content from one column past the marker, and no line below continues it lazily. A blank line straight after any empty list item ends it.
+
+These differences remain. The engine does not know when it meets one:
+
+- A `##` line inside a generic HTML block counts as a heading, though it shows as text. Other Markdown in such a block is read as it was before, too.
+- A list marker followed by spaces or a tab and nothing else still takes its content column from those spaces. The renderers agree on text below such a marker, but disagree on a fence that closes outside the item.
+- Text below an empty quotation, such as a line holding only `>`, is read as part of the quotation. Both renderers show it outside.
+- A browser hides everything after an unclosed comment. The engine stops hiding at the end of the list item or quotation that holds the comment.
+- A `<![CDATA[` section inside a generic HTML block is read as a line of that block. A browser hides it up to its first `>`.
+- Words inside hidden HTML in a paragraph or an HTML block, such as a span or a div marked hidden, can reach the findings and the Jev opening.
+- Words that a stylesheet or a class hides can reach the findings and the Jev opening.
+- Where commonmark.js and Bun disagree, the engine may follow either. Known cases are `<Div >`, `<Div` followed by a no-break space, an empty item inside another such as `- -` above a fence, tabs, byte order marks and lowercase declarations.
 
 ## User-invoked text audit
 

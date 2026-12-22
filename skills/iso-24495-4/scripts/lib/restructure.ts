@@ -117,7 +117,7 @@ const EXCERPT_LENGTH = 60;
  *     `blocksInDoubt` names any of the texts, every text counts as having
  *     no units, so nothing is reported moved, dropped or added, and
  *     `setAside` names each text it named. There `parse.ts` and CommonMark
- *     may read code blocks differently, and a unit could be text a renderer
+ *     may read the structure differently, and a unit could be text a renderer
  *     shows as code.
  */
 export function compareVersions(before: string, after: string, authorText: string | null, reading: Reading = {}): Comparison {

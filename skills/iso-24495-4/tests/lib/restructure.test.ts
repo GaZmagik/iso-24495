@@ -1169,7 +1169,7 @@ describe("a version whose fences parse.ts and CommonMark may pair differently", 
   });
 
   test("names each version it set aside, and prints not compared in place of the counts", () => {
-    const reason = "set aside, because its code blocks may be read differently from CommonMark";
+    const reason = "set aside, because its structure may be read differently from CommonMark";
     const paths = { before: "old.md", after: "new.md", authorText: "author.md" };
     expect(compareVersions(before, swapped, null).setAside).toBeUndefined();
     expect(compareVersions(doubtful, swapped, doubtful).setAside).toEqual(["before", "author"]);

@@ -1,4 +1,4 @@
-import { frontMatterRange, toLines, type Reading } from "./parse.ts";
+import { frontMatterRange, holdsMarkupAfterMarkup, toLines, type Reading } from "./parse.ts";
 import { safePath } from "./safe-text.ts";
 import { itemAt } from "./item-at.ts";
 
@@ -24,7 +24,7 @@ const FENCE_SHAPED = /^[ \t]*(?:`{3,}|~{3,})/;
 const RAW_TAG = /<(\/?)(pre|script|style|textarea)(?![A-Za-z0-9-])(\s*>)?/gi;
 
 /** A reason to print beside each document that `blocksInDoubt` names. */
-export const SET_ASIDE_REASON = "set aside, because its code blocks may be read differently from CommonMark";
+export const SET_ASIDE_REASON = "set aside, because its structure may be read differently from CommonMark";
 
 /** The warning an audit prints for a document it set aside, with the path made safe to print. */
 export function setAsideWarning(path: string): string {
@@ -32,11 +32,11 @@ export function setAsideWarning(path: string): string {
 }
 
 /**
- * Whether this document holds one of three conditions on its plain text,
- * each a known way for `parse.ts` and CommonMark to read code blocks
- * differently. It reads the text alone: no condition depends on what
- * earlier text would make code or an open element, so a line added before
- * a document can name it but never clear it. The one exception is front
+ * Whether this document holds one of four conditions, each a known way for
+ * `parse.ts` to read its structure differently from CommonMark or a browser.
+ * The first three read the text alone: none depends on what earlier text
+ * would make code or an open element, so a line added before a document can
+ * name it but never clear it. The one exception is front
  * matter: a line before it stops it being front matter, for both readers.
  * It does not find every
  * difference between the two readers (issue 95 lists others).
@@ -54,6 +54,11 @@ export function setAsideWarning(path: string): string {
  *   first line holding its own end tag, spaced or not. Either may be
  *   missing. CommonMark ends the HTML block at the first, and `parse.ts`
  *   at the second.
+ * - The text a comment, instruction, declaration or CDATA section leaves in
+ *   its HTML block holds a tag or further markup, such as
+ *   `<!-- c -->See <span hidden>this</span>`. A browser can hide or show
+ *   that text in ways `parse.ts` does not follow. This one asks `parse.ts`,
+ *   so only lines it reads as that HTML block count, never code.
  *
  * Each condition is broader than the disagreement it stands for, so it can
  * cost findings, as with a start tag in inline code. The text is read a
@@ -80,7 +85,21 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
       if (FENCE_AFTER_ANGLE.test(line.slice(opened))) return true;
     }
   }
-  return false;
+  return mayHoldMarkupAfterMarkup(text) && holdsMarkupAfterMarkup(text, reading);
+}
+
+/**
+ * Whether the text could hold markup after a comment, instruction,
+ * declaration or CDATA section. Such markup follows the "<!" or "<?" that
+ * opened its block, and both start with "<" and a letter, "!", "/" or "?",
+ * so a text without "<!" or "<?", or with fewer than two such starts, holds
+ * none. Checking this first keeps the parser, which is slow on some hostile
+ * texts, away from texts that cannot hold any.
+ */
+function mayHoldMarkupAfterMarkup(text: string): boolean {
+  if (!text.includes("<!") && !text.includes("<?")) return false;
+  const start = /<[A-Za-z!/?]/g;
+  return start.exec(text) !== null && start.exec(text) !== null;
 }
 
 /** One raw element tag, with the index of its line. */

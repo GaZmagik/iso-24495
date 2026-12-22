@@ -471,7 +471,9 @@ describe("headings the rule cannot be sure of are not counted", () => {
   });
 
   test("an ATX heading's own line must open with its hashes", () => {
-    expect(lines("<!-- c -->## 1. A\n\n## 2. B\n\n## 3. C\n")).toEqual([]);
+    // The rest of a comment's closing line is HTML to CommonMark, so "## 1. A"
+    // is text and the two headings both renderers show are the ones counted.
+    expect(lines("<!-- c -->## 1. A\n\n## 2. B\n\n## 3. C\n")).toEqual([3]);
     expect(lines("   ## 1. A\n\n## 2. B\n")).toEqual([1]);
     // A parse a caller hands the rule can name a heading on a line that
     // opens with hidden markup, though the structural reading cannot.

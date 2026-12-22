@@ -268,7 +268,7 @@ const HEADING_WORD_LIMIT = ENGINE_THRESHOLDS.headingWordLimit;
  * other rules alone, and nothing in the result says that layout was skipped.
  *
  * No rule reads a document that `blocksInDoubt` names, where `parse.ts`
- * and CommonMark may read code blocks differently, so every rule could
+ * and CommonMark may read the structure differently, so every rule could
  * report text a renderer shows as code, or miss text it hides. The result
  * is then empty, so a true finding is lost and no false one is given. The
  * commands set such a document aside before this, and name it.
