@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { compareVersions } from "../scripts/lib/restructure.ts";
 import { designFindings, openingSection } from "../scripts/lib/design-checks.ts";
+import { blocksInDoubt } from "../scripts/lib/block-doubt.ts";
 import { readDocument, structure } from "../scripts/lib/parse.ts";
 
 // Each expectation here is what commonmark.js 0.31.2 and Bun 1.4.2 both
@@ -331,6 +332,93 @@ describe("the text after a comment, instruction, declaration or CDATA section on
     const text = "---\nnote: |\n  <!--\n---\n\n# T\n\n## See also\n";
     expect(auditText(text, { markdown: true, fileName: "guide.md" }).map(finding => `${finding.rule}:${finding.line}`)).toContain("empty-signpost:8");
     expect(auditText(text, { markdown: true, fileName: "guide.md", frontMatter: false })).toEqual([]);
+  });
+});
+
+describe("an HTML tag in a tail, whose attribute holds what looks like markup", () => {
+  // A browser reads a tag's attributes before anything else, so "<!--" in
+  // one opens no comment. Both renderers, seen in Chromium, show the heading
+  // and both links below each of these lines, and Bun shows the table.
+  const after = "\n\n## See also\n\nRead [here](manual.md).\n\n| | Torque |\n| --- | --- |\n| bolt | 20 Nm |\n";
+  const title = "# Workshop handbook\n\n";
+  const shown: Record<string, string> = {
+    "a comment opener in double quotes": "<!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a comment opener in single quotes": "<!-- Operator note --><a href='notes.md' title='<!--'>here</a>",
+    "a comment opener unquoted": "<!-- Operator note --><a href=notes.md title=<!-->here</a>",
+    "an instruction opener": "<!-- Operator note --><a href=\"notes.md\" title=\"<?\">here</a>",
+    "a declaration opener": "<!-- Operator note --><a href=\"notes.md\" title=\"<!x\">here</a>",
+    "a CDATA opener": "<!-- Operator note --><a href=\"notes.md\" title=\"<![CDATA[\">here</a>",
+    "a quote holding > before the opener": "<!-- Operator note --><a href=\"notes.md\" title=\"a>b<!--\">here</a>",
+    "a tag after an instruction": "<?x?><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a tag after a declaration": "<!DOCTYPE x><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a tag after a CDATA section": "<![CDATA[x]]><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a tag in a quotation": "> <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a tag in a list item": "- <!-- Operator note --><a href=\"notes.md\" title=\"<!--\">here</a>",
+    "a less-than that opens no tag": "<!-- Operator note -->a < !-- b",
+  };
+  for (const [name, line] of Object.entries(shown)) {
+    test(`${name} hides nothing below it`, () => {
+      const text = title + line + after;
+      expect(headingTexts(text)).toContain("See also");
+      expect(newHeadings(text)).toContain("See also");
+      for (const found of findings(text)) {
+        expect(found).toContain("link-text:7");
+        expect(found).toContain("table-header:9");
+      }
+      expect(blocksInDoubt(text)).toBe(false);
+    });
+  }
+
+  test("over several lines, a comment's closing line reads its tag the same way", () => {
+    const text = title + "<!--\nnote\n--><a href=\"notes.md\" title=\"<!--\">here</a>" + after;
+    expect(headingTexts(text)).toContain("See also");
+    for (const found of findings(text)) expect(found).toContain("link-text:9");
+  });
+
+  test("the link the tag makes is still reported, as before", () => {
+    for (const found of findings(title + shown["a comment opener in double quotes"] + after)) {
+      expect(found).toContain("link-text:3");
+    }
+  });
+
+  // A real comment opened after the tag, or after a less-than that is no
+  // tag, still hides the rest, as Chromium shows.
+  const hidden: Record<string, string> = {
+    "a comment opened after the tag": "<!-- Operator note --><a href=\"notes.md\">here</a><!-- open",
+    "a comment opened after a bare less-than": "<!-- Operator note -->1 < 2 <!-- open",
+  };
+  for (const [name, line] of Object.entries(hidden)) {
+    test(`${name} still hides the rest`, () => {
+      expect(headingTexts(title + line + after)).not.toContain("See also");
+    });
+  }
+
+  // A tag still open at the end of the line runs into the HTML a renderer
+  // writes next, so a browser can hide or join what follows. Such a file is
+  // set aside rather than guessed at.
+  const runsOn: Record<string, string> = {
+    "a quote left open": "<!-- Operator note --><a href=\"notes.md\" title=\"<!--",
+    "a single quote left open": "<!-- Operator note --><a href='notes.md",
+    "a tag left open": "<!-- Operator note --><a href=\"notes.md\"",
+    "a tag left open after an instruction": "<?x?><span",
+    "a tag left open after a CDATA section": "<![CDATA[x]]><span class=x",
+  };
+  for (const [name, line] of Object.entries(runsOn)) {
+    test(`${name} after the markup sets the file aside`, () => {
+      expect(blocksInDoubt(title + line + after)).toBe(true);
+      expect(blocksInDoubt(title + line + after, { frontMatter: false })).toBe(true);
+    });
+  }
+
+  test("a tag left open in an ordinary paragraph does not set the file aside", () => {
+    expect(blocksInDoubt(title + "Compare a <b The supplier shall comply.\n")).toBe(false);
+    // A renderer writes a less-than in a paragraph as text, so no tag opens.
+    expect(blocksInDoubt(title + "See [one<!-- ] -->](\\<three]) and <b the rest.\n")).toBe(false);
+  });
+
+  test("a tag left open on the line that ends a comment begun above sets the file aside", () => {
+    expect(blocksInDoubt(title + "<!--\nnote\n--><a href=\"notes.md" + after)).toBe(true);
+    expect(blocksInDoubt(title + "> - <!-- c --><a href=\"notes.md" + after)).toBe(true);
   });
 });
 

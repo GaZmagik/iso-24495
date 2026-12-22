@@ -589,7 +589,7 @@ describe("a description whose code blocks may be read differently from CommonMar
       const stdout: string[] = [];
       expect(runCli(["bun", "cli", description], (text) => stdout.push(text), () => {}, realDependencies(ROOT, undefined))).toBe(0);
       const printed = stdout.join("\n");
-      expect(printed).toContain("set aside, because its code blocks may be read differently from CommonMark");
+      expect(printed).toContain("set aside, because its structure may be read differently from CommonMark");
       expect(printed).toContain("The description was not checked");
       expect(printed).not.toContain("Finding count");
     } finally {

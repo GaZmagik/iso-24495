@@ -111,8 +111,16 @@ describe("a document whose blocks parse.ts and CommonMark may read differently",
     }
   });
 
+  test("reads a line of unfinished tags after a comment once", () => {
+    for (const line of [`<!-- c -->${"<a ".repeat(200_000)}`, `<!-- c -->${"<a b=\"".repeat(150_000)}`, `<!A>${"<a b='x' ".repeat(100_000)}`, `${"> ".repeat(100_000)}<?x?><a`]) {
+      const started = performance.now();
+      expect(blocksInDoubt(line)).toBe(true);
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
   test("reads a hostile line once", () => {
-    for (const line of ["<!A".repeat(200_000), "<?".repeat(300_000), `<pre>${"</pre".repeat(200_000)}`, `<pre>${"</pre ".repeat(150_000)}`, "<pre<style".repeat(100_000),">".repeat(600_000), `-->${" ".repeat(600_000)}x`, `<!A${"> ".repeat(300_000)}`]) {
+    for (const line of ["<!A".repeat(200_000), "<?".repeat(300_000), `<pre>${"</pre".repeat(200_000)}`, `<pre>${"</pre ".repeat(150_000)}`, "<pre<style".repeat(100_000),">".repeat(600_000), `-->${" ".repeat(600_000)}x`, `<!A${"> ".repeat(300_000)}`, `${"> ".repeat(300_000)}x`, `${"- 1. ".repeat(100_000)}<!--`]) {
       const started = performance.now();
       expect(blocksInDoubt(line)).toBe(false);
       expect(performance.now() - started).toBeLessThan(1_000);

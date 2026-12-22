@@ -1079,18 +1079,98 @@ function literalTail(text: string): string {
  *     when the line closes all it opens.
  */
 function beforeUnclosedMarkup(text: string): { text: string; until: string | null } {
-  const opener = /<!--|<\?|<![A-Za-z[]/g;
-  let match = opener.exec(text);
-  while (match !== null) {
-    const afterOpener = match.index + match[0].length;
-    const abrupt = match[0] === "<!--" ? abruptCommentClose(text.slice(afterOpener)) : 0;
-    const close = match[0] === "<!--" ? "-->" : ">";
-    const closing = abrupt > 0 ? { at: afterOpener, length: abrupt } : closingMarkup(text, close, afterOpener);
-    if (closing === null) return { text: text.slice(0, match.index), until: close };
-    opener.lastIndex = closing.at + closing.length;
-    match = opener.exec(text);
+  const scan = scanMarkup(text);
+  return { text: scan.hiddenFrom === null ? text : text.slice(0, scan.hiddenFrom), until: scan.until };
+}
+
+/**
+ * Whether text that a browser reads as HTML ends inside a tag, such as
+ * `<a href="x` with its quote left open.
+ */
+export function endsInsideTag(text: string): boolean {
+  return scanMarkup(text).tagOpen;
+}
+
+/** What a browser makes of a line of raw HTML, read from its start. */
+interface MarkupScan {
+  /** Where the first markup left open starts, or null. */
+  hiddenFrom: number | null;
+  /** The markup a browser ends that at, or null when none is left open. */
+  until: string | null;
+  /** True when the text ends inside a tag. */
+  tagOpen: boolean;
+}
+
+/**
+ * Reads a line as a browser reads HTML, from its start, to find the first
+ * comment, instruction, declaration or CDATA section it leaves open. A tag
+ * is read whole first, so what looks like markup inside one of its quoted or
+ * unquoted attribute values opens nothing.
+ */
+function scanMarkup(text: string): MarkupScan {
+  let at = text.indexOf("<");
+  while (at !== -1) {
+    const opener = /^(?:<!--|<\?|<![A-Za-z[])/.exec(text.slice(at, at + 4))?.[0];
+    if (opener !== undefined) {
+      const afterOpener = at + opener.length;
+      const abrupt = opener === "<!--" ? abruptCommentClose(text.slice(afterOpener)) : 0;
+      const close = opener === "<!--" ? "-->" : ">";
+      const closing = abrupt > 0 ? { at: afterOpener, length: abrupt } : closingMarkup(text, close, afterOpener);
+      if (closing === null) return { hiddenFrom: at, until: close, tagOpen: false };
+      at = text.indexOf("<", closing.at + closing.length);
+      continue;
+    }
+    if (TAG_START.test(text.slice(at, at + 3))) {
+      const end = tagEnd(text, at);
+      if (end === -1) return { hiddenFrom: null, until: null, tagOpen: true };
+      at = text.indexOf("<", end);
+      continue;
+    }
+    at = text.indexOf("<", at + 1);
   }
-  return { text, until: null };
+  return { hiddenFrom: null, until: null, tagOpen: false };
+}
+
+/** The start of a start or end tag, as a browser reads one. */
+const TAG_START = /^<\/?[A-Za-z]/;
+/** The characters a browser reads as space inside a tag. */
+const TAG_SPACE = /[\t\n\f ]/;
+
+/**
+ * Where the tag that starts at `start` ends, read as a browser reads it. Its
+ * name and each attribute are read in turn, and a value in double or single
+ * quotes runs to its closing quote, whatever it holds.
+ *
+ * @returns The index just after the tag's ">", or -1 when the text ends first.
+ */
+function tagEnd(text: string, start: number): number {
+  let at = start + 1;
+  while (at < text.length && !/[\t\n\f />]/.test(text.charAt(at))) at++;
+  while (at < text.length) {
+    const char = text.charAt(at);
+    if (char === ">") return at + 1;
+    if (char === "/" || TAG_SPACE.test(char)) {
+      at++;
+      continue;
+    }
+    // An attribute name runs to a space, "/", ">" or "=", though a first "="
+    // is part of it.
+    at++;
+    while (at < text.length && !/[\t\n\f />=]/.test(text.charAt(at))) at++;
+    while (at < text.length && TAG_SPACE.test(text.charAt(at))) at++;
+    if (text.charAt(at) !== "=") continue;
+    at++;
+    while (at < text.length && TAG_SPACE.test(text.charAt(at))) at++;
+    const quote = text.charAt(at);
+    if (quote === "\"" || quote === "'") {
+      const closing = text.indexOf(quote, at + 1);
+      if (closing === -1) return -1;
+      at = closing + 1;
+    } else {
+      while (at < text.length && !/[\t\n\f >]/.test(text.charAt(at))) at++;
+    }
+  }
+  return -1;
 }
 
 /** The text with a tag that is still open at its end made spaces, line breaks kept. */
