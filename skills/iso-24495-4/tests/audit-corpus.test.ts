@@ -1510,7 +1510,7 @@ describe("a document whose fences parse.ts and CommonMark may pair differently",
   });
 });
 
-describe("a corpus document whose code blocks may be read differently from CommonMark", () => {
+describe("a corpus document whose structure may be read differently from CommonMark", () => {
   test("is skipped, named with its reason, and not counted as read", () => {
     const directory = mkdtempSync(join(tmpdir(), "corpus-set-aside-"));
     try {

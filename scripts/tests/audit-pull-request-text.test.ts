@@ -580,7 +580,7 @@ function failure(code: string): Error {
   return Object.assign(new Error(`${code}: hunter2`), { code });
 }
 
-describe("a description whose code blocks may be read differently from CommonMark", () => {
+describe("a description whose structure may be read differently from CommonMark", () => {
   test("is set aside by name, not reported as clean, and does not block", () => {
     const workspace = mkdtempSync(join(tmpdir(), "pr-set-aside-"));
     try {
