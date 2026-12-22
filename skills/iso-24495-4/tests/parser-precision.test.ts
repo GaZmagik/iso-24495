@@ -491,6 +491,7 @@ describe("an element in a tail that hides its words", () => {
     "a canvas": "<canvas>Stock code FX9</canvas>",
     "a script holding what looks like an end tag": "<script>a = \"</span>\"; Stock code FX9</script>",
     "a hidden span holding a less-than that opens no tag": "<span hidden>1 < 2 Stock code FX9</span>",
+    "an rp element": "<rp>Stock code FX9</rp>",
   };
   for (const [name, element] of Object.entries(hidden)) {
     test(`${name} sends none of its words to Jev`, () => {
@@ -584,6 +585,18 @@ describe("an element in a tail that hides its words", () => {
     "a hidden span closed on a later line": "<span hidden>Stock code\nFX9</span>",
     "a script left open": "<script>Stock code FX9",
     "a closed details element": "<details><summary>More</summary>Stock code FX9</details>",
+    // Chromium hides the words of each below, or shows words the parser
+    // would hide. The parser does not read CSS or SVG, so it sets these aside.
+    "a style whose colon is a character reference": "<span style=\"display&#58;none\">Stock code FX9</span> shown words",
+    "a style whose colon is a named reference": "<span style=\"display&colon;none\">Stock code FX9</span> shown words",
+    "a style holding a CSS comment": "<span style=\"display:/**/none\">Stock code FX9</span> shown words",
+    "a style ending in a CSS comment": "<span style=\"display:none/* x */\">Stock code FX9</span> shown words",
+    "a style holding a CSS escape": "<span style=\"d\\69splay:none\">Stock code FX9</span> shown words",
+    "a hiding style overridden later in the same style": "<span style=\"display:none;display:inline\">Stock code FX9</span> shown words",
+    "a visible child of an element with visibility hidden": "<span style=\"visibility:hidden\"><span style=\"visibility:visible\">Stock code FX9</span></span> shown words",
+    "an SVG description": "<svg><desc>Stock code FX9</desc></svg> shown words",
+    "bare text in an SVG element": "<svg>Stock code FX9</svg> shown words",
+    "text an SVG element shows": "<svg><text>Stock code FX9</text></svg> shown words",
   };
   for (const [name, element] of Object.entries(unsure)) {
     test(`${name} sets the file aside`, () => {

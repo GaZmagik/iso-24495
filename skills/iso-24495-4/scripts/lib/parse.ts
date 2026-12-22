@@ -1121,7 +1121,7 @@ const TAG_START = /^<\/?[A-Za-z]/;
 /** The characters a browser reads as space inside a tag. */
 const TAG_SPACE = /[\t\n\f ]/;
 /** Elements a browser never shows the words of. */
-const HIDING_ELEMENTS = new Set(["template", "script", "style", "noscript", "noembed", "noframes", "title", "datalist", "iframe", "video", "audio", "canvas"]);
+const HIDING_ELEMENTS = new Set(["template", "script", "style", "noscript", "noembed", "noframes", "title", "datalist", "iframe", "video", "audio", "canvas", "rp"]);
 /** Elements whose words a browser reads as plain text up to their own end tag. */
 const RAW_TEXT_ELEMENTS = new Set(["script", "style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
 /** Elements that have no end tag and hold nothing. */
@@ -1159,10 +1159,12 @@ function scanMarkup(text: string): MarkupScan {
     if (tag === null) return unsure;
     let next = tag.end;
     if (!tag.closing) {
-      if (tag.name === "details" && !tag.attributes.has("open")) return unsure;
+      if (cannotTellWhatShows(tag)) return unsure;
       if (hidesWords(tag)) {
         const elementEnd = VOID_ELEMENTS.has(tag.name) ? tag.end : endOfElement(text, tag);
         if (elementEnd === -1) return unsure;
+        // A child can be made visible again inside an element hidden this way.
+        if (/visibility/i.test(tag.attributes.get("style") ?? "") && /visibility/i.test(text.slice(tag.end, elementEnd))) return unsure;
         hidden.push([at, elementEnd]);
         next = elementEnd;
       }
@@ -1182,6 +1184,21 @@ interface Tag {
   attributes: Map<string, string>;
   /** The index just after its ">". */
   end: number;
+}
+
+/**
+ * Whether a browser may show some of an element's words and hide others, in
+ * a way this reader does not follow: a closed details element shows only its
+ * summary, an SVG element shows only its text elements, and a style written
+ * with a reference, an escape, a comment or two display or visibility
+ * declarations needs CSS to read.
+ */
+function cannotTellWhatShows(tag: Tag): boolean {
+  if (tag.name === "details" && !tag.attributes.has("open")) return true;
+  if (tag.name === "svg") return true;
+  const style = tag.attributes.get("style") ?? "";
+  if (/[&\\]|\/\*/.test(style)) return true;
+  return (style.match(/(?:display|visibility)\s*:/gi)?.length ?? 0) > 1;
 }
 
 /** Whether a start tag hides the words of its element: by its name, a `hidden` attribute, or its style. */

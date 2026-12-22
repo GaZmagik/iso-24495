@@ -140,7 +140,7 @@ The parser is checked against the CommonMark reference implementation. 302 docum
 
 Four conditions on a document's plain text are known to go with this engine reading its structure differently from CommonMark or a browser. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence inside front matter, which CommonMark, having no front matter, may read as a fence. A third is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
 
-The fourth is a line that starts or ends such markup, or a `<![CDATA[` section, and then leaves open a tag or an element that hides its words. A closed details element there counts too. A browser can hide text below such a line.
+The fourth is a line that starts or ends such markup, or a `<![CDATA[` section, and then leaves open a tag or an element that hides its words. A closed details element, an `<svg>` element or a style that needs CSS to read counts too. A browser can hide text below such a line, or hide only part of it.
 
 Every audit sets aside a document that meets one of these conditions. It names the file and the reason, and gives it no finding and no Jev request. The text, corpus and design audits count it as a skipped entry, not a file read. The pull request audit says it did not check such a description, and still exits 0.
 
@@ -160,6 +160,7 @@ These differences remain. The engine does not know when it meets one:
 - A browser hides everything after an unclosed comment. The engine stops hiding at the end of the list item or quotation that holds the comment.
 - A `<![CDATA[` section inside a generic HTML block is read as a line of that block. A browser hides it up to its first `>`.
 - Words inside hidden HTML in a paragraph, such as a span marked hidden, can reach the findings and the Jev opening.
+- Words that a stylesheet or a class hides can reach the findings and the Jev opening.
 - Where commonmark.js and Bun disagree, the engine may follow either. Known cases are `<Div >`, `<Div` followed by a no-break space, an empty item inside another such as `- -` above a fence, tabs, byte order marks and lowercase declarations.
 
 ## User-invoked text audit
