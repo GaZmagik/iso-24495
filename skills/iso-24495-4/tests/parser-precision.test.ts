@@ -502,6 +502,7 @@ describe("an element in a tail that hides its words", () => {
   test("a hidden image hides only itself", () => {
     const text = title + "<img hidden src=\"x.png\"> visible words" + after;
     expect(opening(text)).toContain("visible words");
+    expect(blocksInDoubt(text)).toBe(false);
     for (const found of findings(text)) expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
   });
 
