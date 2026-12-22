@@ -124,7 +124,7 @@ A rule can only be as right as the text it reads. So the engine parses Markdown 
 - paragraphs, wherever they sit;
 - list items, which are often the longest sentences in a document;
 - quotations, including GitHub alerts such as `> [!WARNING]`;
-- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports only uses in prose, while `heading-acronym-undefined` reads headings as [Heading acronyms](#heading-acronyms) describes. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports uses in prose, while `heading-acronym-undefined` reads headings as [Heading acronyms](#heading-acronyms) describes. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
 
 The user-invoked audits also read headings to check for a title and opening prose.
 
@@ -205,7 +205,7 @@ Each of the 11 was read and judged a true finding.
 ### Heading acronyms
 
 The `heading-acronym-undefined` rule reads Markdown alone. It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
-It reports only acronyms on a shipped list of 1342, and none that `acronym-undefined` reports.
+It can report an acronym on a shipped list of 1342, and an acronym that `acronym-undefined` reports can go unreported here.
 It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
 Some words it flags are names, such as `TODO`, `PHP` and `AMD`, and its finding says so; leave a name as it is.
 

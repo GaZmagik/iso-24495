@@ -273,8 +273,14 @@ describe("the version 2 refusals each refuse their case, and a near miss is repo
     const rows = ["CORS rules - Plugin", "Cache rules - Plugin", "Mail rules - Plugin"].map(row => `## ${row}\n\nText.\n`).join("\n");
     expect(keys(`${OPENING}${rows}`)).toEqual([]);
     expect(keys(`${OPENING}${rows.replace("Mail rules - Plugin", "Mail rules - Theme")}`)).toEqual(["CORS"]);
-    // The key must open the heading: the same directory with it second is reported.
+    // With another ASCII word first, the same directory is reported.
     expect(keys(`${OPENING}${rows.replace("CORS rules - Plugin", "Set CORS - Plugin")}`)).toEqual(["CORS"]);
+  });
+
+  test("gate 13 compares the key with the first ASCII word before the dash, so a word in another script before it can be passed", () => {
+    const directory = "\n\nSet the allowed origins.\n\n## West policy - options\n\n## Central policy - options\n";
+    expect(keys(`${OPENING}## \u6771\u4EAC CORS policy - options${directory}`)).toEqual([]);
+    expect(keys(`${OPENING}## East CORS policy - options${directory}`)).toEqual(["CORS"]);
   });
 
   test("gate 14, a capitalised name and the key as a two-word heading", () => {
@@ -606,6 +612,12 @@ describe("each way a refusal can pass a heading by is reported", () => {
     expect(keys(withHeading("<i></i> - CORS setup"))).toEqual(["CORS"]);
     expect(keys(withHeading("CORS rules - <i></i>"))).toEqual(["CORS"]);
     expect(keys(withHeading("1 - CORS setup"))).toEqual(["CORS"]);
+  });
+
+  test("a heading whose text starts like a list item can be reported", () => {
+    expect(keys(withHeading("1. Configure CORS headers"))).toEqual(["CORS"]);
+    expect(keys(withHeading("1) Configure CORS headers"))).toEqual(["CORS"]);
+    expect(keys(withHeading("- Configure CORS headers"))).toEqual(["CORS"]);
   });
 
   test("gate 13 passes over a heading of the same level with no dash", () => {

@@ -25,14 +25,9 @@ const PROSE_RULE = "acronym-undefined";
 export const MEASURED_RIGHT_IN_100 = 86;
 
 /**
- * The `heading-acronym-undefined` findings, a heuristic: an acronym a
- * heading of level 2 to 6 uses before the document explains it. It ports the
- * frozen measurement detector, version 4, without change to what it decides.
- * A document `blocksInDoubt` names, or one whose copy loses a key the prose
- * findings name, gives no finding. Otherwise `headingAcronyms` finds the
- * candidates and `isFire` holds the other refusals.
- * Clause 2c's limits in the checklist give cases it can miss, and tests
- * back them.
+ * The `heading-acronym-undefined` findings, a heuristic ported from the frozen
+ * measurement detector, version 4. `heading-acronym.test.ts` and clause 2c's
+ * checklist specimens pin its behaviour.
  *
  * @param text The whole document, read as Markdown.
  * @param prose The `acronym-undefined` findings for the same text; findings
@@ -41,8 +36,7 @@ export const MEASURED_RIGHT_IN_100 = 86;
  *     the same reading of front matter as `prose`, applied to another text.
  * @param reading How front matter is read, the same as for `prose`. The block
  *     guard and the headings read the text this way too.
- * @returns The findings, sorted by line. One heading can give more than one,
- *     as the witness `two-keys-one-heading` shows. Empty when none.
+ * @returns The findings.
  */
 export function headingAcronymViolations(
   text: string,
@@ -54,23 +48,14 @@ export function headingAcronymViolations(
   const original = prose.filter(finding => finding.rule === PROSE_RULE).map(finding => ({ key: keyOf(finding.detail), line: finding.line }));
   const result = headingAcronyms(text, original, readAcronyms, reading);
   if (result === null) return [];
-  // Split as the frozen detector split it, once for every candidate.
+  // Split as the frozen detector split it.
   const lines = text.split(/\r\n|\n|\r/);
   const fires = result.hits.filter(hit => isFire(hit, original, lines, result.list));
   fires.sort((a, b) => a.headingLine - b.headingLine);
   return fires.map(hit => ({ rule: HEADING_ACRONYM_RULE, line: hit.headingLine, detail: detailOf(hit.display) }));
 }
 
-/**
- * Keys that at least 1 repository in the stored corpus defines under the
- * frozen definition screens, or that at least 40 repositories write in
- * capitals, less keys the corpus writes as an ordinary word at least twice
- * as often as in capitals. A key off this list is refused as a likely name.
- * It is frozen measurement data: its corpus of 6198 third-party documents is
- * not shipped, so it cannot be rebuilt here, and changing it voids the
- * measured figure. Its name does not end in .txt, which the corpus and text
- * audits read as a document.
- */
+/** The frozen measurement list of known acronyms. Pinned by `is the frozen measurement list, byte for byte`. */
 const KNOWN_KEYS: ReadonlySet<string> = new Set(
   readFileSync(join(import.meta.dir, "known-acronyms.list"), "utf8").split(/\r?\n/).filter(key => key.length > 0),
 );
@@ -99,34 +84,29 @@ interface ProseKey {
   line: number;
 }
 
-/** The detail of a finding for a key, as the heading writes it. */
+/** The finding's detail. Pinned by `the detail says some flagged words are names, and states the measured figure of about 86 in 100`. */
 function detailOf(display: string): string {
   return `heading uses "${display}" before the document explains it. Some words this check flags are names, not acronyms; when it was measured, about ${MEASURED_RIGHT_IN_100} in 100 of its warnings were right. If "${display}" is a name, leave it.`;
 }
 
-/** The key an acronym finding's detail quotes, without its dots. Empty when it quotes none. */
+/** The key a prose finding quotes. Pinned by `a prose finding that quotes no key drops the document, since no copy can hold an empty key`. */
 function keyOf(detail: string): string {
   return displayOf(detail).replaceAll(".", "");
 }
 
-/** The acronym an acronym finding's detail quotes, as written. Empty when it quotes none. */
+/** The acronym a prose finding quotes, for the detail. */
 function displayOf(detail: string): string {
   return /"([^"]+)"/.exec(detail)?.[1] ?? "";
 }
 
-/** Every heading, and the index of the title: the first heading when it is level 1, or -1. */
+/** The headings and the title's place among them, for the candidates. */
 function headingsWithTitle(text: string, reading: Reading): { list: HeadingRow[]; title: number } {
   const list = headings(text, reading) as HeadingRow[];
   const title = list[0]?.level === 1 ? 0 : -1;
   return { list, title };
 }
 
-/**
- * A heading's text, without its markers, with a backslash before a leading
- * list number or symbol that could start another block. The prose rule can
- * still read the result as another block, such as a link reference
- * definition, as `## [ref]: /guide "CORS rules"` gives.
- */
+/** The heading's text for the copy. Pinned by `a heading whose text starts like a list item can be reported`. */
 function asParagraph(text: string): string {
   let paragraph = text.trim();
   paragraph = paragraph.replace(/^(\d{1,9})([.)])/, "$1\\$2");
@@ -134,32 +114,23 @@ function asParagraph(text: string): string {
   return paragraph;
 }
 
-/** A "#" heading's first source line: its "#" marks within three leading spaces. */
+/** The first-line test for a "#" heading. Pinned by the placement test. */
 const HASH_HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
-/** A quotation or list marker within three leading spaces, which stops an underlined heading. */
+/** The first-line test for an underlined heading. Pinned by the placement test. */
 const MARKER_WITHIN_THREE_SPACES = /^ {0,3}(?:>|[-+*]\s|\d{1,9}[.)]\s)/;
 
-/**
- * Whether a heading is read again, judged by its first source line alone, as
- * the frozen detector judged it: a "#" heading when its marks start within
- * three spaces, and an underlined heading unless a quotation or list marker
- * starts within three spaces.
- */
+/** The first-line screen, as the frozen detector judged it. Pinned by the placement test. */
 function firstLineIsRead(heading: HeadingRow, first: string): boolean {
   return heading.setext ? !MARKER_WITHIN_THREE_SPACES.test(first) : HASH_HEADING_LINE.test(first);
 }
 
 /**
- * The candidates. In a copy of the text, each heading `firstLineIsRead`
- * accepts, whatever its level, has its markers dropped by `asParagraph`, and
- * the other lines are kept as they are. The copy goes through the prose
- * rule's acronym reading, and a key it reports on such a heading's line is a
- * candidate, unless the heading is the title. A candidate in another level-1
- * heading is refused later, in `isFire`.
+ * The candidates, from the prose rule's reading of a copy of the text. Pinned
+ * by `reads a text with the acronym reading it is given, and refuses keys the
+ * prose findings name`.
  *
- * @returns The candidates and every heading, or null when a key the prose
- *     findings name is missing from the copy, so the document is dropped.
+ * @returns The candidates and headings, or null to drop the document.
  */
 function headingAcronyms(
   text: string,
@@ -217,15 +188,7 @@ const AUXILIARY_VERBS = new Set([
   "HAS", "HAVE", "HAD",
 ]);
 
-/**
- * Whether a candidate survives every refusal, and so is reported.
- *
- * Every refusal is a test with no side effect, so their order cannot change
- * the answer. The frozen detector tested the shipped list last. Here the
- * tests of the heading alone come first, then the list, and the tests that
- * scan the document come last, so a document of many unlisted keys is not
- * scanned once for each.
- */
+/** Whether a candidate passes every refusal; the order differs from the frozen detector's, and the replays pin the result. */
 function isFire(hit: AcronymHit, original: readonly ProseKey[], lines: readonly string[], list: readonly HeadingRow[]): boolean {
   const head = hit.headingText;
   const key = hit.key;
@@ -251,7 +214,7 @@ function isFire(hit: AcronymHit, original: readonly ProseKey[], lines: readonly 
   return !gateMarkupOnly(lines, key, hit.headingLine);
 }
 
-/** The initials of the words, keeping or dropping the small words, in capitals. */
+/** Initials for the spelling tests. */
 function initialsOf(words: readonly string[], keepSmall: boolean): string {
   return words
     .filter(word => keepSmall || !SMALL_WORDS.has(word.toLowerCase()))
@@ -259,17 +222,17 @@ function initialsOf(words: readonly string[], keepSmall: boolean): string {
     .join("");
 }
 
-/** The runs of ASCII letters A to Z, in either case, in a text. */
+/** A word reader for the screens. Pinned by `the word readers take ASCII letters only, so an accent inside a word of an expansion leaves the finding`. */
 function wordsOf(text: string): string[] {
   return text.match(/[A-Za-z]+/g) ?? [];
 }
 
-/** The words of a heading as the one-word refusal and gates 11 and 14 count them: runs of ASCII letters A to Z, with a hyphen kept inside a word. Empty when it has none. */
+/** A word reader for the one-word refusal and gates 11 and 14. */
 function headingWordsOf(head: string): string[] {
   return head.match(/[A-Za-z][A-Za-z-]*/g) ?? [];
 }
 
-/** The words of a text, where a hyphen splits a word in two. */
+/** A word reader for gates 8 and 13. */
 function hyphenWordsOf(text: string): string[] {
   const out: string[] = [];
   for (const word of text.match(/[A-Za-z]+(?:-[A-Za-z]+)*/g) ?? []) {
@@ -278,14 +241,14 @@ function hyphenWordsOf(text: string): string[] {
   return out;
 }
 
-/** Whether a run of words spells the key, keeping the small words or, when that leaves one word a letter, dropping them. */
+/** The spelling test for one run of words. Pinned by the gate 8 tests. */
 function sequenceSpells(sequence: readonly string[], key: string): boolean {
   if (initialsOf(sequence, true) === key) return true;
   const nonSmall = sequence.filter(word => !SMALL_WORDS.has(word.toLowerCase()));
   return nonSmall.length === key.length && initialsOf(nonSmall, false) === key;
 }
 
-/** Whether any run of key.length to key.length + 2 words spells the key. */
+/** The spelling test over runs of words. Pinned by the gate 8 tests. */
 function anySequenceSpells(words: readonly string[], key: string): boolean {
   for (let length = key.length; length <= Math.min(words.length, key.length + 2); length++) {
     for (let i = 0; i + length <= words.length; i++) {
@@ -295,18 +258,12 @@ function anySequenceSpells(words: readonly string[], key: string): boolean {
   return false;
 }
 
-/** A text written so that a regular expression matches it literally. */
+/** A regular expression escape. */
 function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * The fixed definition screens A to D. Whether a line numbered 1 to the
- * heading's holds an expansion before the key in brackets, or the key
- * before a bracketed expansion; or, over those lines joined, a bracketed
- * span holding the key after words that spell it, or the key with a colon
- * or semicolon before words that spell it.
- */
+/** Screens A to D. Pinned by `each way a screen reads a definition refuses one that no other way reads`. */
 function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLine: number): boolean {
   const upto = Math.min(headingLine, lines.length);
   const bracketKey = new RegExp("\\(\\s*['\"\\u201c\\u2018]?\\s*" + escapeRe(key) + "\\s*['\"\\u201d\\u2019]?\\s*\\)", "g");
@@ -328,8 +285,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
       if (initialsOf(inside, false) === key) return true;
     }
   }
-  // Screens C and D read the same lines with line breaks as spaces, so a
-  // definition wrapped across lines counts.
+  // Screens C and D.
   const joined = lines.slice(0, upto).join(" ").replace(/\s+/g, " ");
   const spanRe = /\(([^)]{0,160})\)/g;
   for (let match = spanRe.exec(joined); match !== null; match = spanRe.exec(joined)) {
@@ -337,9 +293,8 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
     const insideWords = hyphenWordsOf(match[1] ?? "");
     const at = insideWords.findIndex(word => word.toUpperCase() === key);
     if (at === -1) continue;
-    // The frozen detector also tried the last key.length + 2 words here. That
-    // run is one of those anySequenceSpells tries, or too short to spell the
-    // key, so it is left out.
+    // One run the frozen detector also tried here is left out; the replays
+    // pin the result.
     if (anySequenceSpells(insideWords.slice(0, at), key)) return true;
     const before = hyphenWordsOf(joined.slice(Math.max(0, match.index - 200), match.index));
     if (sequenceSpells(before.slice(-key.length), key)) return true;
@@ -353,8 +308,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
       if (sequenceSpells(after.slice(0, length), key)) return true;
     }
   }
-  // The bracket patterns again on the joined lines catch a bracketed
-  // expansion or a bracketed key split across a line break.
+  // Screens A and B again, on the joined lines.
   bracketKey.lastIndex = 0;
   for (let match = bracketKey.exec(joined); match !== null; match = bracketKey.exec(joined)) {
     const before = hyphenWordsOf(joined.slice(Math.max(0, match.index - 200), match.index));
@@ -371,14 +325,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   return false;
 }
 
-/**
- * Gate 8: the heading's words are split at each whole word equal to the key.
- * In a part before, between or after those words, a run of the key's length
- * up to two words longer spells the key, as `sequenceSpells` reads it. So
- * `## Council for the Oversight of Rail Services CORS rules` is reported,
- * because its run is three words longer. Letters split by dots count as
- * words, so `C.O.R.S.` can spell itself, as the test for it shows.
- */
+/** Gate 8, an expansion in the heading itself. Pinned by the gate 8 tests. */
 function gateHeadingSelfExpansion(head: string, key: string): boolean {
   let current: string[] = [];
   const segments: string[][] = [current];
@@ -393,17 +340,16 @@ function gateHeadingSelfExpansion(head: string, key: string): boolean {
   return segments.some(segment => anySequenceSpells(segment, key));
 }
 
-/** Gate 9: the key opens the heading as a label, before a colon, semicolon, bar, comma, spaced dash or spaced slash. */
+/** Gate 9, the key as a label. Pinned by `gate 9, the key opens the heading as a label`. */
 function gatePrefixLabel(head: string, key: string): boolean {
   const match = /^[^\p{L}]*?([A-Za-z]+(?:\.[A-Za-z]\.?)*)/u.exec(head);
-  // No match when a letter other than ASCII A to Z comes before the first
-  // ASCII word. The group is never undefined when there is a match.
+  // The group is never undefined when there is a match.
   if (!match || (match[1] ?? "").replaceAll(".", "").toUpperCase() !== key) return false;
   const rest = head.slice(match[0].length);
   return /^\s*[:;|,\uFF1A\uFF1B]/.test(rest) || /^\s+[-\u2013\u2014]\s/.test(rest) || /^\s*\/\s/.test(rest);
 }
 
-/** Gate 10: the key is one item of a list split by slashes. */
+/** Gate 10, a slash list. Pinned by `gate 10, the key is one item of a slash list`. */
 function gateSlashItem(head: string, key: string): boolean {
   if (!head.includes("/")) return false;
   return head.split("/").some(item => {
@@ -412,7 +358,7 @@ function gateSlashItem(head: string, key: string): boolean {
   });
 }
 
-/** Gate 11: the key is an auxiliary verb in capitals between two lower-case words. */
+/** Gate 11, an auxiliary verb in capitals. Pinned by the gate 11 test. */
 function gateAuxiliaryMedial(head: string, key: string): boolean {
   if (!AUXILIARY_VERBS.has(key)) return false;
   const words = headingWordsOf(head);
@@ -423,7 +369,7 @@ function gateAuxiliaryMedial(head: string, key: string): boolean {
   return false;
 }
 
-/** A heading split at its first spaced dash, or null when it has none or a side is empty. */
+/** The dash split for gate 13. */
 function splitDash(text: string): { before: string; after: string } | null {
   const match = /\s[-\u2013\u2014]\s/.exec(text);
   if (!match) return null;
@@ -432,7 +378,7 @@ function splitDash(text: string): { before: string; after: string } | null {
   return before && after ? { before, after } : null;
 }
 
-/** Gate 13: the heading opens with the key before a dash, and 3 or more headings of its level share what follows the dash. */
+/** Gate 13, a directory of headings. Pinned by the gate 13 tests. */
 function gateDirectoryTemplate(list: readonly HeadingRow[], hit: AcronymHit): boolean {
   const mine = splitDash(hit.headingText);
   if (!mine) return false;
@@ -447,7 +393,7 @@ function gateDirectoryTemplate(list: readonly HeadingRow[], hit: AcronymHit): bo
   return count >= 3;
 }
 
-/** Gate 14: the heading is two words, a capitalised word that is not a common word and then the key. */
+/** Gate 14, a name phrase. Pinned by `gate 14, a capitalised name and the key as a two-word heading`. */
 function gateTwoWordNamePhrase(head: string, key: string): boolean {
   const words = headingWordsOf(head);
   if (words.length !== 2) return false;
@@ -457,12 +403,7 @@ function gateTwoWordNamePhrase(head: string, key: string): boolean {
   return /^[A-Z][a-z]{2,}$/.test(first) && !COMMON_WORDS.has(first.toLowerCase());
 }
 
-/**
- * Gate 18: up to the heading's line, the key opens a round bracket, ASCII or
- * full width, after a letter other than ASCII A to Z and any white space.
- * That catches a gloss in another script, and also an accented Latin word,
- * as the witnesses `unrelated-gloss` and `unrelated-gloss-chinese` show.
- */
+/** Gate 18, a gloss in another script. Pinned by the gate 18 test and the gloss witnesses. */
 function gateNonLatinGloss(lines: readonly string[], key: string, headingLine: number): boolean {
   const before = lines.slice(0, headingLine).join("\n");
   const glossed = new RegExp("(\\p{L})\\s*[(\\uFF08]\\s*" + escapeRe(key) + "(?![A-Za-z])", "gu");
@@ -473,19 +414,13 @@ function gateNonLatinGloss(lines: readonly string[], key: string, headingLine: n
   return false;
 }
 
-/**
- * Gate 19: in the heading the key is followed at once by a colon or
- * semicolon, after a letter: an error message or a trailing label.
- */
+/** Gate 19, an error message or label. Pinned by `gate 19, the key followed by a colon mid heading`. */
 function gateKeyColonMid(head: string, key: string): boolean {
   const match = new RegExp("(?<![A-Za-z])" + escapeRe(key) + "[:;\\uFF1A\\uFF1B]").exec(head);
   return match !== null && /\p{L}/u.test(head.slice(0, match.index));
 }
 
-/**
- * Gate 21: on the raw heading line, every use of the key sits inside image
- * alternative text, a link destination or an HTML tag, as in a badge row.
- */
+/** Gate 21, badge markup. Pinned by the gate 21 tests. */
 function gateMarkupOnly(lines: readonly string[], key: string, headingLine: number): boolean {
   // Never undefined: the parser numbers the heading by a line of the same
   // text, and dropping a byte order mark keeps the count of lines.

@@ -113,7 +113,7 @@ The separate need for a conclusion before detail is not detected mechanically, a
 
 The `heading-acronym-undefined` rule also reads Markdown alone.
 It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
-It reports only an acronym on its shipped list of 1342, and none that `acronym-undefined` reports.
+It can report an acronym on its shipped list of 1342, and an acronym that `acronym-undefined` reports can go unreported here.
 It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
 
 Some words it flags are names, such as `TODO` or `PHP`, so its finding says so and asks you to leave a name as it is.
