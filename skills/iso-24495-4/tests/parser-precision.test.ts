@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { auditText } from "../scripts/audit-corpus.ts";
 import { compareVersions } from "../scripts/lib/restructure.ts";
 import { designFindings, openingSection } from "../scripts/lib/design-checks.ts";
+import { planDocument } from "../scripts/lib/jev/engine.ts";
 import { blocksInDoubt } from "../scripts/lib/block-doubt.ts";
 import { readDocument, structure } from "../scripts/lib/parse.ts";
 
@@ -419,6 +420,116 @@ describe("an HTML tag in a tail, whose attribute holds what looks like markup", 
   test("a tag left open on the line that ends a comment begun above sets the file aside", () => {
     expect(blocksInDoubt(title + "<!--\nnote\n--><a href=\"notes.md" + after)).toBe(true);
     expect(blocksInDoubt(title + "> - <!-- c --><a href=\"notes.md" + after)).toBe(true);
+  });
+});
+
+describe("an element in a tail that hides its words", () => {
+  // Each expectation is what Chromium shows through both renderers.
+  const title = "# Filter replacement\n\n<!-- Operator note -->## Filter sizes ";
+  const after = "\n\nSee the chart.\n";
+  const opening = (text: string): string => planDocument(text).candidates[0]?.state.opening ?? "";
+
+  const hidden: Record<string, string> = {
+    "a span with hidden, as the review found": "<span hidden>Stock code FX9</span>",
+    "hidden with a value": "<span hidden=\"hidden\">Stock code FX9</span>",
+    "hidden until found": "<span hidden=until-found>Stock code FX9</span>",
+    "hidden in capitals": "<SPAN HIDDEN>Stock code FX9</SPAN>",
+    "a style of display none": "<span style=\"display:none\">Stock code FX9</span>",
+    "a style of display none in single quotes": "<span style='display: none'>Stock code FX9</span>",
+    "a style of visibility hidden": "<span style=\"visibility:hidden\">Stock code FX9</span>",
+    "a template": "<template>Stock code FX9</template>",
+    "a script": "<script>Stock code FX9</script>",
+    "a style element": "<style>Stock code FX9</style>",
+    "a noscript element": "<noscript>Stock code FX9</noscript>",
+    "a noembed element": "<noembed>Stock code FX9</noembed>",
+    "a noframes element": "<noframes>Stock code FX9</noframes>",
+    "a title": "<title>Stock code FX9</title>",
+    "a datalist": "<datalist><option>Stock code FX9</option></datalist>",
+    "a closed dialog": "<dialog>Stock code FX9</dialog>",
+    "an iframe": "<iframe>Stock code FX9</iframe>",
+    "a video": "<video>Stock code FX9</video>",
+    "an audio element": "<audio>Stock code FX9</audio>",
+    "a canvas": "<canvas>Stock code FX9</canvas>",
+    "a script holding what looks like an end tag": "<script>a = \"</span>\"; Stock code FX9</script>",
+  };
+  for (const [name, element] of Object.entries(hidden)) {
+    test(`${name} sends none of its words to Jev`, () => {
+      const text = title + element + after;
+      expect(opening(text)).not.toContain("FX9");
+      expect(opening(text)).toContain("Filter sizes");
+      expect(blocksInDoubt(text)).toBe(false);
+    });
+  }
+
+  test("words after a hidden element that holds another of its kind are read", () => {
+    const text = title + "<span hidden><span>inner</span>Stock code FX9</span> visible words" + after;
+    expect(opening(text)).not.toContain("FX9");
+    expect(opening(text)).not.toContain("inner");
+    expect(opening(text)).toContain("visible words");
+  });
+
+  test("a hidden image hides only itself", () => {
+    const text = title + "<img hidden src=\"x.png\"> visible words" + after;
+    expect(opening(text)).toContain("visible words");
+    for (const found of findings(text)) expect(found.filter(finding => finding.startsWith("image-alt"))).toEqual([]);
+  });
+
+  test("a hidden link is no link a reader meets", () => {
+    for (const found of findings(title + "<span hidden><a href=\"a.md\">click here</a></span>" + after)) {
+      expect(found.filter(finding => finding.startsWith("link-text"))).toEqual([]);
+    }
+  });
+
+  const shown: Record<string, string> = {
+    "aria-hidden, which hides nothing on screen": "<span aria-hidden=\"true\">Stock code FX9</span>",
+    "a style that only colours": "<span style=\"color:red\">Stock code FX9</span>",
+    "an open details element": "<details open><summary>More</summary>Stock code FX9</details>",
+    "a select": "<select><option>Stock code FX9</option></select>",
+    "hidden only inside a quoted attribute": "<span title=\"<span hidden>\">Stock code FX9</span>",
+  };
+  for (const [name, element] of Object.entries(shown)) {
+    test(`${name} still sends its words`, () => {
+      const text = title + element + after;
+      expect(opening(text)).toContain("Stock code FX9");
+      expect(blocksInDoubt(text)).toBe(false);
+    });
+  }
+
+  test("a visible link after a hidden element is still reported", () => {
+    for (const found of findings(title + "<span hidden>x</span> <a href=\"a.md\">click here</a>" + after)) {
+      expect(found).toContain("link-text:3");
+    }
+  });
+
+  // These hide the text below them, or show part and hide the rest, so the
+  // file is set aside rather than guessed at.
+  const unsure: Record<string, string> = {
+    "a hidden span left open": "<span hidden>Stock code FX9",
+    "a hidden span closed on a later line": "<span hidden>Stock code\nFX9</span>",
+    "a script left open": "<script>Stock code FX9",
+    "a closed details element": "<details><summary>More</summary>Stock code FX9</details>",
+  };
+  for (const [name, element] of Object.entries(unsure)) {
+    test(`${name} sets the file aside`, () => {
+      expect(blocksInDoubt(title + element + after)).toBe(true);
+      expect(blocksInDoubt(title + element + after, { frontMatter: false })).toBe(true);
+    });
+  }
+
+  test("a line of many hidden elements, or of one never closed, is read once", () => {
+    for (const element of ["<span hidden>x</span>".repeat(100_000), "<span hidden>".repeat(100_000), "<script>".repeat(100_000), "<span hidden><b>x</b>".repeat(50_000)]) {
+      // Measured at about 0.5 seconds for each, growing with the length.
+      let started = performance.now();
+      readDocument(title + element + after);
+      expect(performance.now() - started).toBeLessThan(2_000);
+      started = performance.now();
+      blocksInDoubt(title + element + after);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    }
+  });
+
+  test("a hidden span in an ordinary paragraph does not set the file aside", () => {
+    expect(blocksInDoubt("# T\n\nSee <span hidden>x\n")).toBe(false);
   });
 });
 

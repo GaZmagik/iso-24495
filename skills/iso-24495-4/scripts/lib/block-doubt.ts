@@ -1,4 +1,4 @@
-import { endsInsideTag, frontMatterRange, toLines, type Reading } from "./parse.ts";
+import { frontMatterRange, leavesMarkupOpen, toLines, type Reading } from "./parse.ts";
 import { safePath } from "./safe-text.ts";
 import { itemAt } from "./item-at.ts";
 
@@ -60,10 +60,11 @@ export function setAsideWarning(path: string): string {
  *   at the second.
  * - A line that starts a comment, instruction, declaration or CDATA
  *   section, after any quotation or list markers, or that ends one begun on
- *   an earlier line, ends inside a tag after that end, such as
- *   `<!-- c --><a href="x`. CommonMark keeps that line as raw HTML, and a
- *   browser reads the tag on into what a renderer writes next, so it can
- *   hide or join the text below.
+ *   an earlier line, leaves markup open after that end: a tag, such as
+ *   `<!-- c --><a href="x`, or an element that hides its words, such as
+ *   `<span hidden>`. A closed `details` element counts too. CommonMark
+ *   keeps that line as raw HTML, and a browser carries what is open into
+ *   what a renderer writes next, so it can hide or join the text below.
  *
  * Each condition is broader than the disagreement it stands for, so it can
  * cost findings, as with a start tag in inline code. The text is read a
@@ -102,7 +103,7 @@ export function blocksInDoubt(text: string, reading: Reading = {}): boolean {
         else closed = start + end;
       }
     }
-    if (closed !== -1 && endsInsideTag(line.slice(closed))) return true;
+    if (closed !== -1 && leavesMarkupOpen(line.slice(closed))) return true;
     const opened = angleClosed ? 0 : line.search(ANGLE_CLOSED_OPEN);
     if (opened !== -1) {
       angleClosed = true;
