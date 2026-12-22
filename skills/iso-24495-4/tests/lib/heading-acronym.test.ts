@@ -107,25 +107,19 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys(`${OPENING}- ## Configure CORS headers\n\nText.\n`)).toEqual([]);
   });
 
-  // The measured rule judges a heading by its first source line alone, as the
-  // frozen detector does, and not by the container CommonMark puts it in. A
-  // "#" heading counts when its "#" marks start within three spaces. An
-  // underlined heading counts unless a quotation or list marker starts within
-  // three spaces, so one whose marker sits four spaces in is reported. These
-  // are the 17 specimens of the round 2 review, plus three controls; the
-  // frozen detector gives the same lines for all 20. A change here changes
-  // the measured rule.
-  test("a heading counts by the patterns on its first source line, not by the container it sits in", () => {
+  // The 17 placement specimens of the round 2 review, plus three controls.
+  // The frozen detector gives the same lines for all 20, so a change here
+  // changes the measured rule.
+  test("where a heading sits is judged by its first source line, so some headings in lists and quotations can be reported and others are skipped", () => {
     for (const [name, body, lines] of PLACEMENTS) {
       const text = `# Guide\n\nUse this guide.\n\n${body}\nSet the allowed origins.\n`;
       expect(fires(text).map(finding => finding.line), name).toEqual([...lines]);
     }
   });
 
-  // A level-1 heading is read again as a paragraph, so the prose reading
-  // reports a key it uses first there, and no later heading gets that key. A
-  // heading its first line stops is copied as it is, so it does not.
-  test("a level-1 heading is read again, so a key it uses first is reported in no later heading, unlike a heading its first line stops", () => {
+  // These match the frozen detector. The round 3 witnesses below include
+  // level-1 headings that do not take the key's first use.
+  test("`# CORS guide` above a heading takes the key's first use, and `> ## Configure CORS headers` does not", () => {
     const below = "## Test the CORS rules\n\nText.\n";
     expect(keys(`# CORS guide\n\nThis guide sets up the service.\n\n${below}`)).toEqual([]);
     expect(keys(`# Origin guide\n\nThis guide sets up the service.\n\n${below}`)).toEqual(["CORS"]);
@@ -134,10 +128,7 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(keys(`${OPENING}> ## Configure CORS headers\n\nText.\n\n${below}`)).toEqual(["CORS"]);
   });
 
-  // Only a heading of level 2 to 6 can receive a finding, but every line above
-  // it is read as evidence: the title, any other level-1 heading, and a
-  // heading whose first line stops it all count as an explanation of the key.
-  test("a heading that cannot be reported still explains a key for a heading below it", () => {
+  test("`Cross Origin Resource Sharing` in the title, another level-1 heading or a skipped heading explains `CORS` below it", () => {
     const below = "## Configure CORS headers\n\nText.\n";
     const above = [
       (words: string) => `# ${words}\n\nThis guide sets up the service.\n\n${below}`,
@@ -157,7 +148,7 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(fires(withHeading("Configure CORS headers"), new Set(["WAF"]))).toEqual([{ line: 5, detail: detailFor("CORS") }]);
   });
 
-  test("a key written with dots is never reported, because its letters spell it as words", () => {
+  test("`C.O.R.S.` in a heading is not reported, and `CORS` is", () => {
     expect(keys(withHeading("Configure C.O.R.S. headers"))).toEqual([]);
     expect(keys(withHeading("Configure CORS headers"))).toEqual(["CORS"]);
   });
@@ -167,7 +158,7 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
     expect(fires(text)).toEqual([]);
   });
 
-  test("a document whose heading, read as a paragraph, explains a key the prose rule reports gives no finding at all", () => {
+  test("`## QZX (Quick Zone Xfer) notes` above `The QZX tool runs daily.` gives no finding at all in the document", () => {
     const text = `${OPENING}## QZX (Quick Zone Xfer) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nText.\n`;
     expect(keys(text)).toEqual([]);
     expect(keys(text.replace(" (Quick Zone Xfer)", ""))).toEqual(["CORS"]);
@@ -193,7 +184,7 @@ describe("the heading acronym rule reports an acronym a heading uses before the 
   });
 });
 
-describe("no key is reported twice", () => {
+describe("a key the prose rule reports, or an earlier heading takes, is not reported again", () => {
   test("a key the prose rule reports anywhere is not reported in a heading", () => {
     const text = `${OPENING}## Configure CORS headers\n\nThe CORS rules apply to every request.\n`;
     expect(keys(text)).toEqual([]);
@@ -204,7 +195,7 @@ describe("no key is reported twice", () => {
     expect(keys(`${OPENING}## Configure CORS headers\n\nThe Cors rules apply to every request.\n`)).toEqual(["CORS"]);
   });
 
-  test("a key used in two headings is reported once, at the first", () => {
+  test("`CORS` in two headings is reported once, at the first", () => {
     const text = `${OPENING}## Configure CORS headers\n\nText.\n\n## Test the CORS rules\n\nText.\n`;
     expect(fires(text).map(finding => finding.line)).toEqual([5]);
   });
@@ -374,6 +365,78 @@ describe("the version 4 refusals each refuse their case, and a near miss is repo
   test("keys of 5 or more letters are never reported, and a 4-letter key is", () => {
     expect(keys(withHeading("Configure CORSX headers"))).toEqual([]);
     expect(keys(withHeading("Configure CORS headers"))).toEqual(["CORS"]);
+  });
+});
+
+/**
+ * The 56 scope and limit probes of the round 3 review, with the findings the
+ * frozen detector and the port both gave, as line and key.
+ */
+const ROUND_3_WITNESSES: ReadonlyArray<readonly [string, string, ReadonlyArray<readonly [number, string]>]> = [
+  ["bareTitleUses", "# CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["bareTitleControl", "# Origin guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[3,"CORS"]]],
+  ["titleOnly", "# Configure CORS headers\n", []],
+  ["otherH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n# CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["otherH1Control", "# Service guide\n\nUse this guide to set up the service.\n\n# Origin guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["quotedH1FirstUses", "> # CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[3,"CORS"]]],
+  ["quotedH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n> # CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["quotedH1Expansion", "# Service guide\n\nUse this guide to set up the service.\n\n> # Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["quotedH1ExpansionControl", "# Service guide\n\nUse this guide to set up the service.\n\n> # Cross Origin Resource Functions\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["listH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n- # CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["deepH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n    # CORS guide\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[11,"CORS"]]],
+  ["equalsH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\nCORS guide\n==========\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["quotedEqualsH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n> CORS guide\n> ==========\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[8,"CORS"]]],
+  ["deepQuotedEqualsH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n    > CORS guide\n    > ==========\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["deepQuotedEqualsH1Only", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n    > Configure CORS headers\n    > ======================\n", []],
+  ["deepQuotedDashH2", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n    > Configure CORS headers\n    > ----------------------\n", [[9,"CORS"]]],
+  ["deepQuotedDashH2Explained", "# Service guide\n\nUse this guide to set up the service.\n\nCross Origin Resource Sharing (CORS)\n\n- Parent\n\n  - Child\n\n    > Configure CORS headers\n    > ----------------------\n", []],
+  ["shoutedH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n# ENABLE CORS NOW\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["normalCaseH1Uses", "# Service guide\n\nUse this guide to set up the service.\n\n# Enable CORS now\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["ordinaryTitleExpansion", "# Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["ordinaryTitleExpansionControl", "# Cross Origin Resource Functions\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[3,"CORS"]]],
+  ["literalYAMLDefinition", "---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["literalYAMLDefinitionControl", "---\nterm: Cross Origin Resource Functions (CORS)\n---\n\n# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["literalCodeDefinition", "# Service guide\n\nUse this guide to set up the service.\n\n` `.\n\n```txt\nCross Origin Resource Sharing (CORS)\n```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["literalCodeDefinitionControl", "# Service guide\n\nUse this guide to set up the service.\n\n```txt\nCross Origin Resource Functions (CORS)\n```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["proseDuplicate", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n\nThe CORS rules apply.\n", []],
+  ["dotted", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure C.O.R.S. headers\n\nProceed below.\n", []],
+  ["twoNonAllowed", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS and WAF headers\n\nProceed below.\n", []],
+  ["twoOneAllowlisted", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS and API headers\n\nProceed below.\n", [[5,"CORS"]]],
+  ["squareBrackets", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure [CORS] headers\n\nProceed below.\n", [[5,"CORS"]]],
+  ["parentheses", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure (CORS) headers\n\nProceed below.\n", []],
+  ["nameTwoWords", "# Service guide\n\nUse this guide to set up the service.\n\n## Acme CORS\n\nProceed below.\n", []],
+  ["nameThreeWords", "# Service guide\n\nUse this guide to set up the service.\n\n## Acme CORS headers\n\nProceed below.\n", [[5,"CORS"]]],
+  ["namesTODO", "# Service guide\n\nUse this guide to set up the service.\n\n## Recent changes and TODO\n\nProceed below.\n", [[5,"TODO"]]],
+  ["namesPHP", "# Service guide\n\nUse this guide to set up the service.\n\n## Install the PHP Mailer\n\nProceed below.\n", [[5,"PHP"]]],
+  ["namesAMD", "# Service guide\n\nUse this guide to set up the service.\n\n## Configuring AMD drivers\n\nProceed below.\n", [[5,"AMD"]]],
+  ["unknownPVC", "# Service guide\n\nUse this guide to set up the service.\n\n## Cut the PVC pipes\n\nProceed below.\n", []],
+  ["unknownNFT", "# Service guide\n\nUse this guide to set up the service.\n\n## Mint an NFT today\n\nProceed below.\n", []],
+  ["dropExampleWithUnrelated", "# Service guide\n\nUse this guide to set up the service.\n\n## QZX (Quick Zone Xfer) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["dropControl", "# Service guide\n\nUse this guide to set up the service.\n\n## QZX (Quick Zone Gains) notes\n\nThe QZX tool runs daily.\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["multiLineLateExpansion", "# Service guide\n\nUse this guide to set up the service.\n\nConfigure CORS headers\nwith Cross Origin Resource Sharing options\n------------------------------------------\n", []],
+  ["multiLineLateLabel", "# Service guide\n\nUse this guide to set up the service.\n\nConfigure CORS headers\nwith options\n-----------------------\n", [[5,"CORS"]]],
+  ["dropWhenExplanationComesAfterProse", "# Service guide\n\nUse this guide to set up the service.\n\nThe QZX tool runs daily.\n\n## QZX (Quick Zone Xfer) notes\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["repeatedAcronym", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS and CORS headers\n\nProceed below.\n", [[5,"CORS"]]],
+  ["badgeOnFirstLine", "# Service guide\n\nUse this guide to set up the service.\n\n## [![CORS](b.svg)](https://example.org) Status\n", []],
+  ["badgeOnSecondLine", "# Service guide\n\nUse this guide to set up the service.\n\nStatus\n[![CORS](b.svg)](https://example.org)\n------------------\n", [[5,"CORS"]]],
+  ["nestedTabbedHash", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n\t## Configure CORS headers\n", []],
+  ["nestedTabbedDash", "# Service guide\n\nUse this guide to set up the service.\n\n- Parent\n\n  - Child\n\n\t> Configure CORS headers\n\t> ----------------------\n", [[9,"CORS"]]],
+  ["bareParagraphExpansion", "# Service guide\n\nUse this guide to set up the service.\n\nCross Origin Resource Sharing\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[7,"CORS"]]],
+  ["bareParagraphExpansionControl", "# Service guide\n\nUse this guide to set up the service.\n\nCross Origin Resource Sharing (CORS)\n\n## Configure CORS headers\n\nSet the allowed origins.\n", []],
+  ["bareCodeExpansion", "# Service guide\n\nUse this guide to set up the service.\n\n```txt\nCross Origin Resource Sharing\n```\n\n## Configure CORS headers\n\nSet the allowed origins.\n", [[9,"CORS"]]],
+  ["lateUnbracketedDefinition", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS headers\n\nSet the allowed origins.\n\nCross Origin Resource Sharing is required.\n", [[5,"CORS"]]],
+  ["singleUseExpansionBefore", "# Service guide\n\nUse this guide to set up the service.\n\n## Cross Origin Resource Sharing CORS rules\n\nProceed below.\n", []],
+  ["singleUseExpansionBeforeControl", "# Service guide\n\nUse this guide to set up the service.\n\n## Cross Origin Resource Functions CORS rules\n\nProceed below.\n", [[5,"CORS"]]],
+  ["singleUseExpansionAfter", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS Cross Origin Resource Sharing\n\nProceed below.\n", []],
+  ["singleUseExpansionAfterControl", "# Service guide\n\nUse this guide to set up the service.\n\n## Configure CORS Cross Origin Resource Functions\n\nProceed below.\n", [[5,"CORS"]]],
+];
+
+describe("the round 3 review's witnesses give what the frozen detector gave", () => {
+  test("each of the 56 probes gives the frozen detector's findings", () => {
+    expect(ROUND_3_WITNESSES).toHaveLength(56);
+    for (const [name, text, expected] of ROUND_3_WITNESSES) {
+      expect(fires(text).map(finding => [finding.line, /"([^"]+)"/.exec(finding.detail)?.[1]]), name).toEqual(expected.map(([line, key]) => [line, key]));
+    }
   });
 });
 

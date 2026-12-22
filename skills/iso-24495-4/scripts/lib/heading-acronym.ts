@@ -25,31 +25,12 @@ const PROSE_RULE = "acronym-undefined";
 export const MEASURED_RIGHT_IN_100 = 86;
 
 /**
- * The `heading-acronym-undefined` findings: each acronym a heading uses
- * before the document explains it, which the prose rule does not already
- * report.
- *
- * It ports the frozen measurement detector, version 4, without change to
- * what it decides. Only a heading of level 2 to 6 can receive a finding.
- * Which headings are read again is judged by each one's first source line
- * alone, as `firstLineIsRead` sets out, and not by the container it sits in:
- * a "#" heading whose marks start within three spaces, and an underlined
- * heading unless a quotation or list marker starts within three spaces. So a
- * heading that continues a list item can be reported, and so can an
- * underlined heading whose marker sits four spaces into a nested list. Each
- * heading read again is read as a paragraph by the acronym reading, in a copy
- * of the text, and a key that reading reports in a heading is a candidate.
- * Every line above a heading counts as evidence that a key is explained. A
- * level-1 heading is read again too, so a key it uses first is not reported
- * in a later heading either.
- *
- * A candidate is refused when the prose findings name its key anywhere, when
- * the heading is one word, holds the key in brackets or holds two or more
- * acronyms, when the key has 5 or more letters, or when one of the gates
- * below refuses it. It is also refused when the key is not on the shipped
- * list in `known-acronyms.list`. A document `blocksInDoubt` names gives no
- * finding, nor does one where a key the prose findings name goes missing
- * from the copy.
+ * The `heading-acronym-undefined` findings, a heuristic: an acronym a
+ * heading of level 2 to 6 uses before the document explains it. It ports the
+ * frozen measurement detector, version 4, without change to what it decides.
+ * `headingAcronyms` finds the candidates and `isFire` holds every refusal.
+ * Clause 2c's limits in the checklist say what it misses, and a regression
+ * backs each of them.
  *
  * @param text The whole document, read as Markdown.
  * @param prose The `acronym-undefined` findings for the same text; findings
@@ -85,8 +66,8 @@ export function headingAcronymViolations(
  * as often as in capitals. A key off this list is refused as a likely name.
  * It is frozen measurement data: its corpus of 6198 third-party documents is
  * not shipped, so it cannot be rebuilt here, and changing it voids the
- * measured figure. Its name does not end in .txt, which every audit reads
- * as a document.
+ * measured figure. Its name does not end in .txt, which the corpus and text
+ * audits read as a document.
  */
 const KNOWN_KEYS: ReadonlySet<string> = new Set(
   readFileSync(join(import.meta.dir, "known-acronyms.list"), "utf8").split(/\r?\n/).filter(key => key.length > 0),
@@ -153,23 +134,21 @@ const HASH_HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const MARKER_WITHIN_THREE_SPACES = /^ {0,3}(?:>|[-+*]\s|\d{1,9}[.)]\s)/;
 
 /**
- * Whether the frozen detector reads a heading again, judged by its first
- * source line alone. A "#" heading is read when its "#" marks start within
- * three spaces, so one after a quotation or list marker is not read, nor one
- * indented by four or more spaces inside a list item. An underlined heading is
- * read unless a quotation or list marker starts within three spaces, so one
- * whose marker sits four or more spaces in, as inside a nested list, is read.
+ * Whether a heading is read again, judged by its first source line alone, as
+ * the frozen detector judged it: a "#" heading when its marks start within
+ * three spaces, and an underlined heading unless a quotation or list marker
+ * starts within three spaces.
  */
 function firstLineIsRead(heading: HeadingRow, first: string): boolean {
   return heading.setext ? !MARKER_WITHIN_THREE_SPACES.test(first) : HASH_HEADING_LINE.test(first);
 }
 
 /**
- * The candidates: each key the acronym reading reports in a heading read
- * as a paragraph, in a copy of the text. Each heading `firstLineIsRead`
- * accepts is read again, whatever its level, so the title is too; the title
- * and any other level-1 heading give no candidate. Every other line, a
- * skipped heading included, is copied as it is and still counts as evidence.
+ * The candidates. In a copy of the text, each heading `firstLineIsRead`
+ * accepts, whatever its level, is replaced by its text as a paragraph, and
+ * every other line is kept as it is. A key the acronym reading reports on
+ * such a paragraph is a candidate, unless the heading is the title. A
+ * candidate in another level-1 heading is refused later, in `isFire`.
  *
  * @returns The candidates and every heading, or null when a key the prose
  *     findings name is missing from the copy, so the document is dropped.
@@ -384,7 +363,7 @@ function fixedDefinedAtOrBefore(lines: readonly string[], key: string, headingLi
   return false;
 }
 
-/** Gate 8: the heading's own words, between its uses of the key, spell the key. */
+/** Gate 8: a run of the heading's own words that crosses no use of the key spells the key. */
 function gateHeadingSelfExpansion(head: string, key: string): boolean {
   let current: string[] = [];
   const segments: string[][] = [current];

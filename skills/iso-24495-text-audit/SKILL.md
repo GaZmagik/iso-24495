@@ -112,16 +112,12 @@ The separate need for a conclusion before detail is not detected mechanically, a
 ## Heading acronyms
 
 The `heading-acronym-undefined` rule also reads Markdown alone.
-It reports an acronym that a heading of level 2 to 6 uses before the document explains it.
-It reports only an acronym on its shipped list of 1342, and none that `acronym-undefined` already reports.
-
-It chooses which headings to read by each one's first source line, not by its container.
-A `#` heading counts when its marks start within three spaces, and an underlined heading counts unless a quotation or list marker starts within three spaces.
-So some headings inside lists and quotations can be reported.
-A level-1 heading is never reported, but an acronym it spells out is explained, and one it uses first is not reported in a later heading.
+It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
+It reports only an acronym on its shipped list of 1342, and none that `acronym-undefined` reports.
+It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
 
 Some words it flags are names, such as `TODO` or `PHP`, so its finding says so and asks you to leave a name as it is.
-When it was measured on 63 warnings from public READMEs and contributing guides, 38 of the 44 it kept were right, about 86 in 100.
+When it was measured on 63 warnings from public READMEs and contributing guides, 38 of the 44 it kept were right: a strict precision of about 86 in 100.
 Clause 2c's limits in the Part 5 checklist name what it misses.
 
 ## Workflow

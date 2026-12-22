@@ -124,15 +124,15 @@ A rule can only be as right as the text it reads. So the engine parses Markdown 
 - paragraphs, wherever they sit;
 - list items, which are often the longest sentences in a document;
 - quotations, including GitHub alerts such as `> [!WARNING]`;
-- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports only uses in prose, while `heading-acronym-undefined` chooses headings by their first source line, not their container. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports only uses in prose, while `heading-acronym-undefined` reads headings as [Heading acronyms](#heading-acronyms) describes. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
 
 The user-invoked audits also read headings to check for a title and opening prose.
 
 **Not measured, because they are not sentences:**
 
-- fenced and indented code, which is a specimen rather than advice to give back to the writer. `adjacent-alerts` reads no alert below a `<` in it, nor any of a kind whose marker it defines as a link label. Nor does it read one below a line in it that opens an empty quotation or list item, such as `>>`. `bullet-paragraphs` reads no item below a line in it shaped like a fence, or one that starts HTML running past a blank line, such as `<!--`;
+- fenced and indented code, which is a specimen rather than advice to give back to the writer. `adjacent-alerts` reads no alert below a `<` in it, nor any of a kind whose marker it defines as a link label. Nor does it read one below a line in it that opens an empty quotation or list item, such as `>>`. `bullet-paragraphs` reads no item below a line in it shaped like a fence, or one that starts HTML running past a blank line, such as `<!--`. `heading-acronym-undefined` can count a definition in it;
 - tables, whose cells belong to a grid. Five rules read their cells and report findings in them: `table-header`, `link-text`, `image-alt`, `generic-alt` and `provisional-label`. `acronym-undefined` reads a definition in a cell, `adjacent-alerts` reads no alert below a `<` in one, and `bullet-paragraphs` no item below one holding `<!--`. Two layout rules, `opening-version-date` and `contents-list`, read an edition field or a contents list set out in a table, and `empty-signpost` counts a table beneath a referral heading as content. Given `--before`, the two-version comparison compares their cells too;
-- YAML front matter, which is metadata, unless the audit is told the text has none. `adjacent-alerts` reads no alert below a `<` in it, or below a line in it that opens an empty list item. Nor does `bullet-paragraphs` read an item below a line in it shaped like a fence, starting HTML that runs past a blank line, or opening an empty list item;
+- YAML front matter, which is metadata, unless the audit is told the text has none. `adjacent-alerts` reads no alert below a `<` in it, or below a line in it that opens an empty list item. Nor does `bullet-paragraphs` read an item below a line in it shaped like a fence, starting HTML that runs past a blank line, or opening an empty list item. `heading-acronym-undefined` can count a definition in it;
 - a GitHub alert label, which is a label, though `adjacent-alerts` reads it to tell one kind of alert from another;
 - a task marker, which is a control rather than two words.
 
@@ -204,22 +204,14 @@ Each of the 11 was read and judged a true finding.
 
 ### Heading acronyms
 
-The `heading-acronym-undefined` rule reads Markdown alone. It reports an acronym that a heading of level 2 to 6 uses before the document explains it.
-It reports only an acronym on a shipped list of 1342 that public READMEs and contributing guides define or often write in capitals.
-It reports none that `acronym-undefined` already reports, so one acronym is never reported twice.
+The `heading-acronym-undefined` rule reads Markdown alone. It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
+It reports only acronyms on a shipped list of 1342, and none that `acronym-undefined` reports.
+It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
 Some words it flags are names, such as `TODO`, `PHP` and `AMD`, and its finding says so; leave a name as it is.
 
-Only a heading of level 2 to 6 can be reported, but every line above it counts as evidence.
-A level-1 heading is read too: one that spells out an acronym explains it, and one that uses it first stops later headings being reported for it.
-
-It chooses which headings to read by the patterns on each heading's first source line, not by the container it sits in.
-A `#` heading counts when its marks start within three spaces, so a quotation or list marker before them stops it, and so does an indent of four spaces.
-An underlined heading counts unless a quotation or list marker starts within three spaces, so one four spaces into a nested list or quotation is reported.
-A `#` heading that continues a list item can be reported when it starts within three spaces, as the measured rule did.
-
-It was measured once on 63 warnings sampled from public READMEs and contributing guides. It kept 44, and 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent.
-Every right warning concerned an acronym its readers would know, so it misses acronyms off its list, such as `PVC` and `NFT`.
-Clause 2c's limits name what else it misses. The list is frozen measurement data, and changing it voids the figure.
+It was measured once on 63 warnings sampled from public READMEs and contributing guides. It kept 44, and 38 were right: a strict precision of 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent.
+It misses acronyms off its list, such as `PVC` and `NFT`, and it passes over some headings to avoid false warnings.
+Clause 2c's limits in the checklist say more. The list is frozen measurement data, and changing it voids the figure.
 
 ### Heading numbering and declared facts
 
