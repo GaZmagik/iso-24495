@@ -755,5 +755,14 @@ describe("markup in the text after a comment, instruction, declaration or CDATA 
       expect(opening(text)).toContain("## Case notes " + words);
       expect(headingTexts(text)).toContain("Replacement parts");
     });
+
+    // A tag elsewhere in the file gets past the guard's quick check, so the
+    // parser's own reading of the tail decides.
+    test(`${name} after the markup is read as text, with a tag elsewhere in the file`, () => {
+      const text = title + "<!-- Fixture note -->## Case notes " + words + body + "\nFit the <b>gasket</b> first.\n";
+      for (const mode of MODES) {
+        expect(blocksInDoubt(text, mode)).toBe(false);
+      }
+    });
   }
 });
