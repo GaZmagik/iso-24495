@@ -159,7 +159,7 @@ These differences remain. The engine does not know when it meets one:
 - Text below an empty quotation, such as a line holding only `>`, is read as part of the quotation. Both renderers show it outside.
 - A browser hides everything after an unclosed comment. The engine stops hiding at the end of the list item or quotation that holds the comment.
 - A `<![CDATA[` section inside a generic HTML block is read as a line of that block. A browser hides it up to its first `>`.
-- Words inside hidden HTML in a paragraph, such as a span marked hidden, can reach the findings and the Jev opening.
+- Words inside hidden HTML in a paragraph or an HTML block, such as a span or a div marked hidden, can reach the findings and the Jev opening.
 - Words that a stylesheet or a class hides can reach the findings and the Jev opening.
 - Where commonmark.js and Bun disagree, the engine may follow either. Known cases are `<Div >`, `<Div` followed by a no-break space, an empty item inside another such as `- -` above a fence, tabs, byte order marks and lowercase declarations.
 
