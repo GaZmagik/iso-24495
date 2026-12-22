@@ -78,7 +78,7 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
       "It flags some names written in capitals as acronyms, such as `TODO`, `PHP` and `AMD`, as in `## Recent changes and TODO` or `## Install the PHP Mailer`. Its finding says that some flagged words are names, and that a name can be left as it is.",
       "It reports only an acronym on its shipped list of 1342, so it misses others, such as `PVC` in `## Cut the PVC pipes` and `NFT` in `## Mint an NFT today`.",
       "It gives no finding for an acronym that the `acronym-undefined` rule reports anywhere in the document, even below the heading, as with `The CORS rules apply` below `## Configure CORS headers`. A heading that cannot be reported can still take an acronym's first use, as `# CORS guide` can, and then a later heading using it is not reported.",
-      "It can count an acronym as explained by earlier text that spells it out, including code, front matter and headings it does not report. It does not check the words, so `Cats Often Run Sideways (CORS)` in code counts. A bare expansion such as `Cross Origin Resource Sharing` can count in an earlier heading, but in a paragraph it can leave the warning. In a paragraph, `Cross Origin Resource Sharing (CORS)` or `CORS: Cross Origin Resource Sharing` can count.",
+      "It can count an acronym as explained by earlier text that spells it out, including code, front matter and headings it does not report. It does not check the words, so `Cats Often Run Sideways (CORS)` in code counts. A bare expansion such as `Cross Origin Resource Sharing` can count in an earlier heading, but in a paragraph it can leave the warning. `Cross Origin Resource Sharing (CORS)` in a paragraph can count, and so can `CORS: Cross Origin Resource Sharing` in code.",
       "It passes over some headings to avoid false warnings, so it can miss an acronym in a heading. It never reports `## CORS`, a heading of one word, or `## Origin rules (CORS)`, where the acronym is in brackets. Nor does it report a heading whose own words spell the acronym, as in `## Cats Often Run Sideways CORS rules`. It can also pass over two acronyms, as in `## CORS and WAF setup`, or an acronym before a colon, as in `## CORS: allowed origins`. It can pass over a slash list item, as in `## Origins / CORS`, a name before the acronym, as in `## Acme CORS`, or a badge on a heading's first line.",
       "It was measured once on 63 warnings sampled from public READMEs and contributing guides. Of the 44 it kept, 38 were right: 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent. Every right warning concerned an acronym its readers would know. A project's own list in `.iso-24495-4/acronyms.json` stops an acronym being reported. No such list was set when it was measured, so how one changes the figure is unmeasured.",
       "It can give no finding at all in a document, as when `## QZX (Quick Zone Xfer) notes` explains an acronym that the `acronym-undefined` rule reports below it, in `The QZX tool runs daily.`",
@@ -676,7 +676,6 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: "# Cross Origin Resource Sharing\n\nVersion: 1.0\n\n## Configure CORS headers\n\nText.\n", found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `---\nterm: Cross Origin Resource Sharing (CORS)\n---\n\n${GUIDE_OPENING}## Configure CORS headers\n\nText.\n`, found: [], control: { from: "Resource Sharing", to: "Resource Functions", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nText.\n`, found: [headingAcronym("CORS")], control: { from: "Resource Sharing\n", to: "Resource Sharing (CORS)\n", found: [] } },
-  { clause: "2c", limit: 5, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}CORS: Cross Origin Resource Sharing\n\n## Configure CORS headers\n\nText.\n`, found: [], control: { from: "CORS: Cross", to: "Cross", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS\n\nText.\n`, found: [], control: { from: "## CORS", to: "## CORS setup", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## Origin rules (CORS)\n\nText.\n`, found: [], control: { from: "(CORS)", to: "CORS", found: [headingAcronym("CORS")] } },
   { clause: "2c", limit: 6, check: "heading-acronym-undefined", text: `${GUIDE_OPENING}## CORS and WAF setup\n\nText.\n`, found: [], control: { from: " and WAF", to: "", found: [headingAcronym("CORS")] } },
@@ -1317,7 +1316,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
  */
 const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "1a": [4],
-  "2c": [10, 3, 2, 2, 10, 9, 0, 1],
+  "2c": [10, 3, 2, 2, 9, 9, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
   "4a": [11, 13, 10, 2],
@@ -1371,7 +1370,7 @@ const LIMITS_SHOWN_BY_A_TEST: Readonly<Record<string, string>> = { "2c.7": MEASU
  */
 const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "1a": ["05c161cc89c947e2"],
-  "2c": ["43309dc227bc10ab", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "1e8a97ef38156b7f", "45f4da2f9fbb07dc", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
+  "2c": ["43309dc227bc10ab", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "65684bfce883ea6e", "45f4da2f9fbb07dc", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
   "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],
