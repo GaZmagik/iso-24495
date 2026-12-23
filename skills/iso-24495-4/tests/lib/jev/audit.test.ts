@@ -1625,9 +1625,10 @@ const DELIMITER_ROW = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 /**
  * The lines of a report that a renderer would read into a table they do not
- * belong to. A table ends only at a blank line, so a line straight after its
- * last row becomes another row, and a second table's header and delimiter
- * straight after it become two more.
+ * belong to. A blank line ends a table, and so do some other lines, such as
+ * a list item. A line of plain text straight after its last row becomes
+ * another row, and a second table's header and delimiter straight after it
+ * become two more.
  *
  * @returns Each such line, in report order.
  */

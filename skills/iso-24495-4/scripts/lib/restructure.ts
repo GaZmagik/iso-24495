@@ -338,7 +338,7 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     "|------|--------|-------|---------|",
   ];
   if (comparison.setAside !== undefined) {
-    // A table ends only at a blank line, so without one each line below would print as a row.
+    // A blank line keeps the lines below out of the table. Without it, each would render as a row.
     lines.push("");
     for (const version of comparison.setAside) {
       lines.push(`Not compared: ${SET_ASIDE_NAMES[version].printed} ${safePathCode(setAsidePath(version, paths))} was ${SET_ASIDE_REASON}.`);

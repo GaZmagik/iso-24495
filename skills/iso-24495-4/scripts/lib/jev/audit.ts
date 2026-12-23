@@ -438,8 +438,10 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
  * File names use code spans. Other cells escape pipes and control characters.
  */
 export function formatFindings(report: JevReport): string {
-  // Each table ends at a blank line, as a table ends only there. The first
-  // one closes the calibration table that ends the preview printed before.
+  // A blank line after each table keeps the text below it out of that table,
+  // where a line of plain text would render as one more row. The leading blank
+  // line ends the preview printed before, whose calibration lines render as
+  // text of its last list item, so this heading does not join that item.
   const lines = ["", "Calibrated Jev checks", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
     ...(report.failure === undefined ? [] : [`Failure: ${safeText(report.failure)}`]),
     ...(report.notSent ?? []).map(document => `Not sent: ${safePathCode(document.file)}, because its ${safeText(document.reason)}.`), LIMITATION,
