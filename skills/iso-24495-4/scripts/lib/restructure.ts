@@ -303,7 +303,8 @@ export function documentUnits(text: string, reading: Reading = {}): Unit[] {
 /**
  * The comparison as a table of what it found, a line of counts and two
  * closing statements, with a third when a value was looked for in a new
- * version in doubt. It prints only what the comparison reads.
+ * version in doubt. It prints only what the comparison reads. A blank line
+ * closes the table, so a renderer reads no later line as a row.
  *
  * Each dropped unit is a row, in before order, then each value not found,
  * in before order. Then come the after units left over and the kept units
@@ -337,6 +338,8 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     "|------|--------|-------|---------|",
   ];
   if (comparison.setAside !== undefined) {
+    // A table ends only at a blank line, so without one each line below would print as a row.
+    lines.push("");
     for (const version of comparison.setAside) {
       lines.push(`Not compared: ${SET_ASIDE_NAMES[version].printed} ${safePathCode(setAsidePath(version, paths))} was ${SET_ASIDE_REASON}.`);
     }
@@ -356,6 +359,7 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     lines.push(row);
   }
   lines.push(
+    "",
     `Kept ${comparison.kept.length}: moved ${comparison.moved.length}, steps out of order ${comparison.stepOrder.length}. `
       + `Rewritten ${comparison.rewritten.length}. Into new tables ${comparison.tables.reduce((sum, table) => sum + table.sources.length, 0)}. `
       + `Dropped ${comparison.dropped.length}. Added ${comparison.added.length}. Values not found ${comparison.values.length}. `

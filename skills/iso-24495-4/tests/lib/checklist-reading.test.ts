@@ -508,7 +508,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--jev", "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("Calibrated Jev checks");
+      expect(sent.out.at(-1)).toStartWith("\nCalibrated Jev checks");
       expect(bodies).toHaveLength(1);
     });
   });
@@ -525,7 +525,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("Calibrated Jev checks");
+      expect(sent.out.at(-1)).toStartWith("\nCalibrated Jev checks");
     });
   });
 

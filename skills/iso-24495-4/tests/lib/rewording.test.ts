@@ -143,7 +143,7 @@ describe("a reworded unit is paired with its original", () => {
     expect(printed("Close the valve now.\n", "Close the valve today.\n")).toEqual([
       ...HEAD,
       "| rewritten | 1 | 1 | Reworded, keeping 3 of 4 words. Confirm that it still says what the original said: \"Close the valve today.\", from \"Close the valve now.\" |",
-      counts({ rewritten: 1 }),
+      "", counts({ rewritten: 1 }),
       ...TAIL,
     ]);
   });
@@ -256,13 +256,13 @@ describe("a value of the original that the new version does not hold", () => {
       ...HEAD,
       "| value | 1 | 1 | A number of the original is not found as written in the new version, nor as the same value in figures or words. Confirm that it was not cut or changed: \"5\" in \"Keep it below 5 bar.\" |",
       "| rewritten | 1 | 1 | Reworded, keeping 3 of 5 words. Confirm that it still says what the original said: \"Keep it below the limit.\", from \"Keep it below 5 bar.\" |",
-      counts({ rewritten: 1, values: 1 }),
+      "", counts({ rewritten: 1, values: 1 }),
       ...TAIL,
     ]);
   });
 
   test("a number from a dropped unit is listed with no line in the new version", () => {
-    expect(printed("Close the valve. Keep it below 5 bar.\n", "Close the valve.\n").slice(3, -3)).toEqual([
+    expect(printed("Close the valve. Keep it below 5 bar.\n", "Close the valve.\n").slice(3, -4)).toEqual([
       "| dropped | 1 | | No unchanged copy is in the new version: \"Keep it below 5 bar.\" |",
       "| value | 1 | | A number of the original is not found as written in the new version, nor as the same value in figures or words. Confirm that it was not cut or changed: \"5\" in \"Keep it below 5 bar.\" |",
     ]);
@@ -582,7 +582,7 @@ describe("a unit turned into a new table", () => {
       "| restructured or rewritten | 1 | 3 | A unit of the original shares at least half of its different words with a new table of 20 units, which are not listed one by one. "
         + "Confirm that nothing was cut or reworded. Its numbers and code spans: 6 in the table, 0 elsewhere in the new version, 0 not found: "
         + "\"The Basic plan costs £5 per month and includes 10 GB of stor...\" |",
-      counts({ tables: 1, added: 1 }),
+      "", counts({ tables: 1, added: 1 }),
       ...TAIL,
     ]);
   });
@@ -606,7 +606,7 @@ describe("a unit turned into a new table", () => {
     expect(lines.slice(3)).toEqual([
       "| restructured or rewritten | 1 | 1 | 2 units of the original each share at least half of their different words with a new table of 6 units, which are not listed one by one. "
         + "Confirm that nothing was cut or reworded. Their numbers and code spans: 2 in the table, 0 elsewhere in the new version, 0 not found: \"The Basic plan costs £5 per month.\" |",
-      counts({ tables: 2 }),
+      "", counts({ tables: 2 }),
       ...TAIL,
     ]);
   });
