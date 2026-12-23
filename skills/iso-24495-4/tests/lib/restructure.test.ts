@@ -244,7 +244,7 @@ describe("Part 5's own examples of a restructure read as kept", () => {
       ...HEAD,
       "| marked gap | | 5 | A slot left for the author: \"Reader: [Author needed: reader]\" |",
       "| marked gap | | 6 | A slot left for the author: \"Other guides: [Author needed: referral, or confirm that none...\" |",
-      counts(4, 0, 0, 0, 2, 0, 0, 4, 0),
+      "", counts(4, 0, 0, 0, 2, 0, 0, 4, 0),
       ...TAIL,
     ]);
   });
@@ -255,13 +255,13 @@ describe("Part 5's own examples of a restructure read as kept", () => {
     expect(printed(EXAMPLE_16_BEFORE, EXAMPLE_16_AFTER)).toEqual([
       ...HEAD,
       `| moved | 8 | 4 | ${MOVED_ONE} ${excerpt(conclusion)} |`,
-      counts(4, 0, 0, 0, 0, 1, 1, 0, 0, 1),
+      "", counts(4, 0, 0, 0, 0, 1, 1, 0, 0, 1),
       ...TAIL,
     ]);
   });
 
   test("example 17: a fork turned into labelled conditions", () => {
-    expect(printed(EXAMPLE_17_BEFORE, EXAMPLE_17_AFTER)).toEqual([...HEAD, counts(3, 0, 0, 0, 0, 0, 0, 0, 0), ...TAIL]);
+    expect(printed(EXAMPLE_17_BEFORE, EXAMPLE_17_AFTER)).toEqual([...HEAD, "", counts(3, 0, 0, 0, 0, 0, 0, 0, 0), ...TAIL]);
   });
 
   test("the plans example adds a lead-in and turns a sentence into a table too small to read with it, which reads as a drop, a value not found and one grouped row", () => {
@@ -273,7 +273,7 @@ describe("Part 5's own examples of a restructure read as kept", () => {
       "| value | 1 | | A number of the original is not found as written in the new version, nor as the same value in figures or words. Confirm that it was not cut or changed: \"10\" in \"The Basic plan costs £5 per month and includes 10 GB of stor...\" |",
       "| added | | 1 | Not in the original or the author's wording. Confirm its source: \"Choose a plan:\" |",
       "| added | | 3 | 4 units in one new table are not in the original or the author's wording. Confirm their source: \"Plan\" |",
-      counts(0, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+      "", counts(0, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
       ...TAIL,
     ]);
   });
@@ -412,7 +412,7 @@ describe("a unit's text is its wording as a reader sees it", () => {
 describe("matching counts each text as often as it occurs", () => {
   test("a passage that stood twice and stands once is dropped once", () => {
     expect(printed("Close the valve.\n\nClose the valve.\n", "Close the valve.\n")).toEqual([
-      ...HEAD, "| dropped | 3 | | No unchanged copy is in the new version: \"Close the valve.\" |", counts(1, 1, 0, 0, 0, 0, 0, 0, 0), ...TAIL,
+      ...HEAD, "| dropped | 3 | | No unchanged copy is in the new version: \"Close the valve.\" |", "", counts(1, 1, 0, 0, 0, 0, 0, 0, 0), ...TAIL,
     ]);
   });
 
@@ -469,7 +469,7 @@ describe("the order of the kept units", () => {
     const comparison = compareVersions("Close the valve. Open the vent. Check the gauge.\n", "Open the vent. Check the gauge. Close the valve.\n", null);
     expect(order(comparison)).toEqual({ moved: ["Close the valve."], stepOrder: [] });
     expect(formatComparison(comparison, PATHS).split("\n")).toEqual([
-      ...HEAD, `| moved | 1 | 1 | ${MOVED_ONE} "Close the valve." |`, counts(3, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL,
+      ...HEAD, `| moved | 1 | 1 | ${MOVED_ONE} "Close the valve." |`, "", counts(3, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL,
     ]);
   });
 
@@ -508,7 +508,7 @@ describe("the order of the kept units", () => {
     // Either step could be named. The comparison names the one that stood first in the original.
     expect(order(comparison)).toEqual({ moved: [], stepOrder: ["Close the valve."] });
     expect(formatComparison(comparison, PATHS).split("\n")).toEqual([
-      ...HEAD, `| step order | 1 | 2 | ${STEP_ONE} "Close the valve." |`, counts(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL,
+      ...HEAD, `| step order | 1 | 2 | ${STEP_ONE} "Close the valve." |`, "", counts(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL,
     ]);
   });
 
@@ -592,7 +592,7 @@ describe("the order of the kept units", () => {
     expect(formatComparison(comparison, PATHS).split("\n")).toEqual([
       ...HEAD,
       "| moved | 11 | 3 | 3 units kept, but moved together out of their original order. Check that they keep what they depend on and the claims they qualify: \"Remove\" |",
-      counts(9, 0, 0, 0, 0, 0, 0, 0, 0, 3),
+      "", counts(9, 0, 0, 0, 0, 0, 0, 0, 0, 3),
       ...TAIL,
     ]);
   });
@@ -710,7 +710,7 @@ describe("a label gained or lost on repeated wording", () => {
     // with the original's second, so the two pairs crossed and one copy read as moved.
     const comparison = compareVersions(`${valve}\n\n${valve}\n`, `**Purpose:** ${valve}\n\n${valve}\n`, null);
     expect(order(comparison)).toEqual(IN_ORDER);
-    expect(formatComparison(comparison, PATHS).split("\n")).toEqual([...HEAD, counts(2, 0, 0, 0, 0, 0, 0, 1, 0), ...TAIL]);
+    expect(formatComparison(comparison, PATHS).split("\n")).toEqual([...HEAD, "", counts(2, 0, 0, 0, 0, 0, 0, 1, 0), ...TAIL]);
     expect(comparisonReport(comparison, PATHS).newLabels).toEqual([{ line: 1, kind: "sentence", excerpt: "Purpose:" }]);
   });
 
@@ -817,7 +817,7 @@ describe("moved and step order agree on one longest order", () => {
     const after = "Open the vent.\n\nRead this first.\n\nClose the valve.\n\nFinish now.\n";
     const comparison = compareVersions(before, after, null);
     expect(order(comparison)).toEqual({ moved: [], stepOrder: ["Open the vent."] });
-    expect(formatComparison(comparison, PATHS).split("\n")).toEqual([...HEAD, `| step order | 4 | 1 | ${STEP_ONE} "Open the vent." |`, counts(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL]);
+    expect(formatComparison(comparison, PATHS).split("\n")).toEqual([...HEAD, `| step order | 4 | 1 | ${STEP_ONE} "Open the vent." |`, "", counts(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), ...TAIL]);
   });
 
   test("of two steps that swap with prose between them, the one outside the document's longest order is named", () => {
@@ -956,20 +956,20 @@ describe("the printed comparison", () => {
       "| from the author | | 3 | Matches the author's wording: \"Note: From the author.\" |",
       "| marked gap | | 4 | A slot left for the author: \"[Author needed: date]\" |",
       "| added | | 6 | Not in the original or the author's wording. Confirm its source: \"Invented here.\" |",
-      counts(1, 1, 1, 1, 1, 0, 0, 1, 0),
+      "", counts(1, 1, 1, 1, 1, 0, 0, 1, 0),
       ...TAIL,
     ]);
   });
 
   test("added items of a new list share one row, and a list that keeps a unit lists each added item", () => {
-    expect(printed("Keep.\n", "Keep.\n\n- One.\n- Two.\n- Three.\n").slice(3, -3)).toEqual([
+    expect(printed("Keep.\n", "Keep.\n\n- One.\n- Two.\n- Three.\n").slice(3, -4)).toEqual([
       "| added | | 3 | 3 units in one new list are not in the original or the author's wording. Confirm their source: \"One.\" |",
     ]);
-    expect(printed("Keep.\n", "- Keep.\n- One.\n- Two.\n").slice(3, -3)).toEqual([
+    expect(printed("Keep.\n", "- Keep.\n- One.\n- Two.\n").slice(3, -4)).toEqual([
       "| added | | 2 | Not in the original or the author's wording. Confirm its source: \"One.\" |",
       "| added | | 3 | Not in the original or the author's wording. Confirm its source: \"Two.\" |",
     ]);
-    expect(printed("Keep.\n", "Keep.\n\n- One.\n").slice(3, -3)).toEqual([
+    expect(printed("Keep.\n", "Keep.\n\n- One.\n").slice(3, -4)).toEqual([
       "| added | | 3 | Not in the original or the author's wording. Confirm its source: \"One.\" |",
     ]);
   });
@@ -977,12 +977,12 @@ describe("the printed comparison", () => {
   test("a shared row counts units, so two items of two sentences each are 4 units, and the rows add up to the count of added units", () => {
     expect(printed("", "- First sentence. Second sentence.\n- Third sentence. Fourth sentence.\n").slice(3)).toEqual([
       "| added | | 1 | 4 units in one new list are not in the original or the author's wording. Confirm their source: \"First sentence.\" |",
-      counts(0, 0, 4, 0, 0, 0, 0, 0, 0),
+      "", counts(0, 0, 4, 0, 0, 0, 0, 0, 0),
       ...TAIL,
     ]);
     expect(printed("", "| Header |\n|---|\n| First sentence. Second sentence. |\n").slice(3)).toEqual([
       "| added | | 1 | 3 units in one new table are not in the original or the author's wording. Confirm their source: \"Header\" |",
-      counts(0, 0, 3, 0, 0, 0, 0, 0, 0),
+      "", counts(0, 0, 3, 0, 0, 0, 0, 0, 0),
       ...TAIL,
     ]);
     for (const text of ["items in one new list", "cells in one new table"]) {

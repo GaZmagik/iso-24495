@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -941,6 +941,7 @@ const LOCAL_BLOCK = [
   "| File | Line | Rule | Finding |",
   "|------|------|------|---------|",
   "| `doc.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 /** How many times `rule` appears in `text`. */
@@ -1029,6 +1030,7 @@ const SEVERAL_LOCAL_BLOCK = [
   "|------|------|------|---------|",
   "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
   "| `c.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 
@@ -1089,6 +1091,7 @@ const SHARED_NAME_LOCAL_BLOCK = [
   "|------|------|------|---------|",
   "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
   "| `a/z.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 
@@ -1146,6 +1149,7 @@ const MIXED_CASE_LOCAL_BLOCK = [
   "| `C.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
   "| `a/z.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
   "| `b.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 
@@ -1199,6 +1203,7 @@ const AFTER_REFUSED_LOCAL_BLOCK = [
   "|------|------|------|---------|",
   "| `a.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
   "| `b.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 
@@ -1253,6 +1258,7 @@ const NESTED_LOCAL_BLOCK = [
   "| File | Line | Rule | Finding |",
   "|------|------|------|---------|",
   "| `sub/doc.md` | 1 | opening-title | Add a level-1 document title. Purpose assessment is skipped without one. |",
+  "",
   "Local findings stay on this machine.",
 ].join("\n");
 
@@ -1612,4 +1618,107 @@ test("the purpose preview and transport share the calibrated opening alone", asy
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+/** The line under a table's header, which marks where a table starts. */
+const DELIMITER_ROW = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
+
+/**
+ * The lines of a report that follow a table with no blank line before them.
+ * Each is counted, including a line, such as a list item, that a renderer
+ * would place outside the table. A blank line ends a table, and so do some
+ * other lines, such as a list item. A line of plain text straight after its
+ * last row becomes another row, and a second table's header and delimiter
+ * straight after it become two more.
+ *
+ * @returns Each such line, in report order.
+ */
+function tableRunOns(report: string): string[] {
+  const lines = report.split("\n");
+  const runOns: string[] = [];
+  for (let start = 1; start < lines.length; start++) {
+    if (!DELIMITER_ROW.test(lines[start] ?? "") || !(lines[start - 1] ?? "").startsWith("|")) continue;
+    let next = start + 1;
+    while (next < lines.length && (lines[next] ?? "").startsWith("|")) {
+      if (DELIMITER_ROW.test(lines[next] ?? "")) runOns.push(lines[next - 1] ?? "", lines[next] ?? "");
+      next++;
+    }
+    if (next < lines.length && (lines[next] ?? "").trim() !== "") runOns.push(lines[next] ?? "");
+    start = next;
+  }
+  return runOns;
+}
+
+/**
+ * The tables and rows Bun's renderer makes of a report, beside the delimiter
+ * rows and the other pipe lines the report holds. Where every table is closed
+ * by a blank line, each pair is equal.
+ */
+function renderedTables(report: string): { tables: number; delimiters: number; rows: number; pipeLines: number } {
+  const html = Bun.markdown.html(report, { tables: true });
+  const lines = report.split("\n");
+  const delimiters = lines.filter(line => DELIMITER_ROW.test(line)).length;
+  return {
+    tables: (html.match(/<table>/g) ?? []).length,
+    delimiters,
+    rows: (html.match(/<tr>/g) ?? []).length,
+    pipeLines: lines.filter(line => line.startsWith("|")).length - delimiters,
+  };
+}
+
+describe("report tables end before the text that follows them", () => {
+  test("no printed route lets a table absorb the totals, the checklist reading or the preview disclosure", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "report-table-boundary-"));
+    try {
+      const docs = join(directory, "docs");
+      mkdirSync(docs);
+      writeFileSync(join(docs, "guide.md"), "# Guide\n\nThis guide tells you how to apply.\n\n## Steps\n\n1. Send it to the office.\n2. Fill in the form.\n");
+      writeFileSync(join(docs, "untitled.md"), "Press the red button. The supplier shall act.\n");
+      writeFileSync(join(directory, "old.md"), "# Guide\n\nThis guide tells you how to apply. Read it before you start.\n\n## Steps\n\n1. Fill in form 12.\n2. Send it to the office.\n3. Wait 10 days.\n");
+      writeFileSync(join(directory, "set-aside.md"), "# T\n\n<!-- c -->~~~\n\n~~~\n\nIntro words here.\n");
+      const routes: Array<[string, "text" | "design", string[]]> = [
+        ["text directory", "text", [docs]],
+        ["text --before", "text", [join(docs, "guide.md"), "--before", join(directory, "old.md")]],
+        ["text --before set aside", "text", [join(docs, "guide.md"), "--before", join(directory, "set-aside.md")]],
+        ["text --jev-preview", "text", [docs, "--jev-preview"]],
+        ["design", "design", [docs]],
+        ["design --jev-preview", "design", [docs, "--jev-preview"]],
+      ];
+      for (const [name, mode, args] of routes) {
+        const out: string[] = [];
+        const argv = ["bun", "cli", ...args, "--project-dir", directory];
+        const exit = mode === "text" ? await runTextCli(argv, text => out.push(text), () => {}) : await runDesignCli(argv, text => out.push(text), () => {});
+        expect(exit, name).toBe(0);
+        const report = out.join("\n");
+        expect(tableRunOns(report), name).toEqual([]);
+        const rendered = renderedTables(report);
+        expect(rendered.tables, name).toBeGreaterThan(0);
+        // The preview's own calibration table follows a list item, so Bun reads it as that item's text.
+        // That disclosure is pinned, so it only bounds the rows here: none may come from a line without a pipe.
+        if (args.includes("--jev-preview")) {
+          expect(rendered.rows, name).toBeLessThanOrEqual(rendered.pipeLines);
+        } else {
+          expect(rendered, name).toEqual({ tables: rendered.delimiters, delimiters: rendered.delimiters, rows: rendered.pipeLines, pipeLines: rendered.pipeLines });
+        }
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test("the Jev results print their three tables apart, and apart from the preview before them", () => {
+    const report: JevReport = {
+      complete: true, limitation: "test",
+      evidence: [{ id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 187, wrong: 2, bound: "0.96" }],
+      results: [{ file: "doc.md", line: 1, id: "1:opening", rule: "purpose", band: "fail", score: "0.9", cutOff: "0.87", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
+      coverage: [{ file: "doc.md", eligibleOpenings: 1, checks: { purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } } }],
+    } as unknown as JevReport;
+    const findings = formatFindings(report);
+    expect(tableRunOns(findings)).toEqual([]);
+    expect(renderedTables(findings)).toEqual({ tables: 3, delimiters: 3, rows: 6, pipeLines: 6 });
+    // A send prints the results straight after the preview, which ends on a table.
+    const afterPreview = `| Gate | Cut-off |\n|------|---------|\n| purpose:fail | 0.87 |\n${findings}`;
+    expect(tableRunOns(afterPreview)).toEqual([]);
+    expect(renderedTables(afterPreview)).toEqual({ tables: 4, delimiters: 4, rows: 8, pipeLines: 8 });
+  });
 });
