@@ -1624,11 +1624,12 @@ test("the purpose preview and transport share the calibrated opening alone", asy
 const DELIMITER_ROW = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 /**
- * The lines of a report that a renderer would read into a table they do not
- * belong to. A blank line ends a table, and so do some other lines, such as
- * a list item. A line of plain text straight after its last row becomes
- * another row, and a second table's header and delimiter straight after it
- * become two more.
+ * The lines of a report that follow a table with no blank line before them.
+ * Each is counted, including a line, such as a list item, that a renderer
+ * would place outside the table. A blank line ends a table, and so do some
+ * other lines, such as a list item. A line of plain text straight after its
+ * last row becomes another row, and a second table's header and delimiter
+ * straight after it become two more.
  *
  * @returns Each such line, in report order.
  */
