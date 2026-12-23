@@ -1990,8 +1990,9 @@ function isPlainData(value: unknown): boolean {
  * - 19a: the referral ends a later section, not the opening one. Its vague
  *   link text is the control, so the audit reads the referral as a link,
  *   through 19b's check, and not where it stands.
- * - 15b: the purpose takes three sentences, not one line. Its wordy phrase
- *   "in order to" is the control, which every route reads.
+ * - 15b: the purpose takes three sentences over three source lines, where
+ *   the twin takes one sentence on one line. Its wordy phrase "in order to"
+ *   is the control, which every route in the test reads.
  */
 const NOT_READ_PAIRS: Readonly<Record<string, { readonly breach: string; readonly twin: string; readonly control: string }>> = {
   "19a": {
@@ -2000,7 +2001,7 @@ const NOT_READ_PAIRS: Readonly<Record<string, { readonly breach: string; readonl
     control: "link-text",
   },
   "15b": {
-    breach: "# Install guide\n\nThis guide is for plumbers. It shows how to fit the valve in order to stop leaks. It covers the kitchen inlet only.\n",
+    breach: "# Install guide\n\nThis guide is for plumbers.\nIt shows how to fit the valve in order to stop leaks.\nIt covers the kitchen inlet only.\n",
     twin: "# Install guide\n\nThis guide shows plumbers how to fit the kitchen inlet valve in order to stop leaks.\n",
     control: "wordy-phrase",
   },
@@ -2375,12 +2376,17 @@ describe("the Part 5 checklist clause registry", () => {
     }
   });
 
-  // What this establishes: on every route that sends nothing and takes no
+  // What this establishes: on the five routes that send nothing and take no
   // original, the audit names the same checks and gives the same findings
   // for a breach of 19a or 15b as for its twin, and the control fires on
-  // both. So no shipped offline check reads either clause, as their state
-  // says. It holds for these pairs only, and line numbers are not compared.
-  test("no offline route tells a breach of 19a or 15b from its twin, so both clauses stay not read", async () => {
+  // both. A check that read a purpose of several sentences, or one spread
+  // over several source lines, would fail it.
+  //
+  // What it does not establish: anything about the two routes given
+  // --before, which compare one file with an original and are not run here,
+  // or about a purpose split by blank lines into paragraphs. It holds for
+  // these pairs only, and line numbers are not compared.
+  test("no route that sends nothing and takes no original tells a breach of 19a or 15b from its twin, so both clauses stay not read", async () => {
     const directory = mkdtempSync(join(tmpdir(), "checklist-not-read-"));
     try {
       for (const [id, pair] of Object.entries(NOT_READ_PAIRS)) {

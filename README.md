@@ -184,7 +184,9 @@ The audit reads Markdown as written and does not interpret raw HTML. It sets HTM
 A leading `---` block is front matter, which the prose checks set aside as metadata. Text that cannot carry metadata, such as a pull request description, takes `--no-front-matter`, and the block is then read as text.
 
 Eight Markdown layout rules add contents navigation, an edition metadata advisory, unordered bullet depth and one paragraph to a bullet. They also add an overview before detail, an empty signpost check, an adjacent alerts check and a question about heading numbers.
-Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus. The `empty-signpost`, `adjacent-alerts` and `bullet-paragraphs` rules were run on one, as their paragraphs below say.
+Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus, with four exceptions. The `empty-signpost`, `adjacent-alerts` and `bullet-paragraphs` rules were run on one, as their paragraphs below say.
+
+On 822 third-party Markdown files, `uncited-numbering` asked 11 questions and abstained on 197 files. Without its empty-container guard it abstained on 164 and asked the same 11. Whether those questions were right was not measured.
 
 The edition advisory applies only to titled documents and asks whether readers need a version or date.
 Files named `readme`, `contributing`, `security` or `pull_request_template` are exempt in any folder, regardless of case or extension.
