@@ -183,8 +183,8 @@ The audit reads Markdown as written and does not interpret raw HTML. It sets HTM
 
 A leading `---` block is front matter, which the prose checks set aside as metadata. Text that cannot carry metadata, such as a pull request description, takes `--no-front-matter`, and the block is then read as text.
 
-Seven Markdown layout rules add contents navigation, an edition metadata advisory, unordered bullet depth and one paragraph to a bullet. They also add an overview before detail, an empty signpost check and an adjacent alerts check.
-Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus. The three newest rules were run on one, as their paragraphs below say.
+Eight Markdown layout rules add contents navigation, an edition metadata advisory, unordered bullet depth and one paragraph to a bullet. They also add an overview before detail, an empty signpost check, an adjacent alerts check and a question about heading numbers.
+Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus. The `empty-signpost`, `adjacent-alerts` and `bullet-paragraphs` rules were run on one, as their paragraphs below say.
 
 The edition advisory applies only to titled documents and asks whether readers need a version or date.
 Files named `readme`, `contributing`, `security` or `pull_request_template` are exempt in any folder, regardless of case or extension.
@@ -241,6 +241,7 @@ References such as `see section 2`, `the second step` and `#2-setup` count, even
 The check searches code, comments and front matter for citations and skips contents sections, including `On this page`.
 
 If front matter, HTML, a table or a fence makes the heading reading uncertain, the report names the file and explains why it skipped the numbering check.
+An empty list item or quotation, such as `-` or `>` alone, has the same effect when a line shaped like a fence stands anywhere below it, however far down.
 The JavaScript Object Notation (JSON) report lists these files under `numberingSetAside`.
 The other checks use the ordinary audit rules for those files.
 
