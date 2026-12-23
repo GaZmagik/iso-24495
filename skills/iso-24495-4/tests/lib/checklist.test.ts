@@ -107,7 +107,7 @@ const EXPECTED_CLAUSES: readonly Clause[] = [
     limits: [
       "It asks whether readers need the numbers when at least two headings outside lists and quotations start with numeric identifiers, and two are neighbours such as 1. and 2. or 2. and 2.1. It excludes the first level-1 heading and can read a document without a title. A dotted identifier counts only below a heading that opens with its parent number. The number must appear in the source without formatting, escapes or character references. Change logs and licences are exempt by file name.",
       "It searches for number citations, including words up to ninety-nine, ranges, dotted identifiers and numbers in links or paths. For example, section 2, the second step and #2-setup can each cite heading 2. It also searches wrapped text, code, comments and front matter. It skips the counted headings and contents sections, including On this page. A number that looks like a citation can quiet the check, and the check passes over numbering above ninety-nine.",
-      "It abstains and tells you why if front matter may carry a block into the body, a fence may belong to HTML or a table, or a numbered or contents heading has an uncertain boundary. These checks can also set aside some valid heading pairs. The whole-document set-aside rules still apply.",
+      "It abstains and tells you why if front matter may carry a block into the body, a fence may belong to HTML or a table, or a numbered or contents heading has an uncertain boundary. It also abstains for the whole file when an empty list item or quotation, such as `-` or `>` alone, stands anywhere above a line shaped like a fence, however far apart they are. These checks can also set aside some valid heading pairs. The whole-document set-aside rules still apply.",
       "The project can declare headingNumbers by exact path in .iso-24495-4/document-facts.json. Use cited to suppress the question or not-cited to turn it into advice to remove the numbers. The report counts any change. Only a declaration can tell the check about citations from outside the file.",
     ],
   },
@@ -793,6 +793,7 @@ const LIMIT_SPECIMENS: readonly LimitSpecimen[] = [
   { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n## Contents\n\n- [A](#1-a)\n> # x\n\nSee 2.\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "> # x", to: "> x", found: [NUMBERED_QUESTION] } },
   { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T `<pre>`\n\n<?pi\n\n</pre>\n\n## 1. A\n\n## 2. B\n", found: [], control: { from: "<?pi", to: "pi", found: [NUMBERED_QUESTION] } },
   { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n| a |\n|---|\n## 1. A\n## 2. B\n", found: [], control: { from: "|---|\n", to: "|---|\n\n", found: [NUMBERED_QUESTION] } },
+  { clause: "4a", limit: 3, check: "uncited-numbering", text: "# T\n\n-\n\nText.\n\n## 1. A\n\n## 2. B\n\n```\nx\n```\n", found: [], control: { from: "-\n\n", to: "", found: [NUMBERED_QUESTION] } },
   { clause: "4a", limit: 4, check: "uncited-numbering", text: NUMBERED_GUIDE, found: [NUMBERED_QUESTION], control: { headingNumbers: "cited", found: [] } },
   { clause: "4a", limit: 4, check: "uncited-numbering", text: NUMBERED_GUIDE, headingNumbers: "not-cited", found: [NUMBERED_FAULT], control: { headingNumbers: "cited", found: [] } },
   { clause: "6a", limit: 1, check: "prose-enumeration", text: "Do this: 1. open the box, 2. lift the lid, 3. read the note.\n", found: [PROSE_RANKS], control: { from: "1. open", to: "open", found: [] } },
@@ -1322,7 +1323,7 @@ const SPECIMENS_PER_LIMIT: Readonly<Record<string, readonly number[]>> = {
   "2c": [11, 3, 2, 2, 9, 11, 0, 1],
   "3a": [6, 18, 21],
   "3b": [22, 3],
-  "4a": [11, 13, 10, 2],
+  "4a": [11, 13, 11, 2],
   "6a": [10, 1],
   "8a": [4, 13, 13, 14, 4],
   "8c": [4],
@@ -1376,7 +1377,7 @@ const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "2c": ["e8252c8845b51761", "9bfb30a2a9b0035c", "3ad28cc96cdb3552", "422fb5cf16d4cc7b", "65684bfce883ea6e", "a5a1996a5c3c525f", "4f53cda18c2baa0c", "f2f6ed3632fc7ed8"],
   "3a": ["bec14fbb73268aeb", "19259afeef2d29c4", "18e740d0195e1360"],
   "3b": ["a89a361732bfc545", "cb48ca7f8f73c2bf"],
-  "4a": ["5869c582ac2be81d", "941d72842241465f", "317e4ed37890574a", "030391c618e9b7d1"],
+  "4a": ["5869c582ac2be81d", "941d72842241465f", "2bc0fd3e131cdeb7", "030391c618e9b7d1"],
   "6a": ["a0eca4bb5ee78b0b", "ac7780100b062b44"],
   "8a": ["b56c1012e9ad9692", "3da900143a385002", "61c893009723ca44", "aecc1e7cc08e1676", "000ae08fa612ec69"],
   "8c": ["1e7ef38789ed8e7f"],
@@ -1981,6 +1982,31 @@ function isPlainData(value: unknown): boolean {
   return Object.values(value).every(isPlainData);
 }
 
+/**
+ * For two clauses that no check reads, a document that breaches the clause
+ * and a twin that meets it, alike in every other way. Each pair also holds
+ * a control: a finding both files give, so an empty report cannot pass.
+ *
+ * - 19a: the referral ends a later section, not the opening one. Its vague
+ *   link text is the control, so the audit reads the referral as a link,
+ *   through 19b's check, and not where it stands.
+ * - 15b: the purpose takes three sentences over three source lines, where
+ *   the twin takes one sentence on one line. Its wordy phrase "in order to"
+ *   is the control, which every route in the test reads.
+ */
+const NOT_READ_PAIRS: Readonly<Record<string, { readonly breach: string; readonly twin: string; readonly control: string }>> = {
+  "19a": {
+    breach: "# Install guide\n\nVersion: 1.0\n\nFit the valve to the inlet.\n\n## Fitting\n\nTurn the valve clockwise.\n\nFor repairs, read [here](repair.md).\n",
+    twin: "# Install guide\n\nVersion: 1.0\n\nFit the valve to the inlet.\n\nFor repairs, read [here](repair.md).\n\n## Fitting\n\nTurn the valve clockwise.\n",
+    control: "link-text",
+  },
+  "15b": {
+    breach: "# Install guide\n\nThis guide is for plumbers.\nIt shows how to fit the valve in order to stop leaks.\nIt covers the kitchen inlet only.\n",
+    twin: "# Install guide\n\nThis guide shows plumbers how to fit the kitchen inlet valve in order to stop leaks.\n",
+    control: "wordy-phrase",
+  },
+};
+
 describe("the Part 5 checklist clause registry", () => {
   test("holds every checklist line of the Part 5 skill, word for word and in order", () => {
     const lines = skillChecklistLines();
@@ -2349,6 +2375,52 @@ describe("the Part 5 checklist clause registry", () => {
       if (!reported) expect(clause.needs, clause.id).toEqual([]);
     }
   });
+
+  // What this establishes: on the five routes that send nothing and take no
+  // original, the audit names the same checks and gives the same findings
+  // for a breach of 19a or 15b as for its twin, and the control fires on
+  // both. A check that read a purpose of several sentences, or one spread
+  // over several source lines, would fail it.
+  //
+  // What it does not establish: anything about the two routes given
+  // --before, which compare one file with an original and are not run here,
+  // or about a purpose split by blank lines into paragraphs. It holds for
+  // these pairs only, and line numbers are not compared.
+  test("no route that sends nothing and takes no original tells a breach of 19a or 15b from its twin, so both clauses stay not read", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "checklist-not-read-"));
+    try {
+      for (const [id, pair] of Object.entries(NOT_READ_PAIRS)) {
+        writeFileSync(join(directory, `${id}-breach.md`), pair.breach);
+        writeFileSync(join(directory, `${id}-twin.md`), pair.twin);
+      }
+      const offline = ROUTES.filter(route => !route.meets.includes("send") && !route.meets.includes("before"));
+      expect(offline.map(route => route.name)).toEqual(["text audit", "text audit --no-front-matter", "text audit --jev-preview", "design audit", "design audit --jev-preview"]);
+      for (const [index, route] of offline.entries()) {
+        const json = join(tmpdir(), `checklist-not-read-${process.pid}-${index}.json`);
+        const requests: string[] = [];
+        try {
+          expect(await runRoute(route, directory, json, stubbedDependencies(requests)), route.name).toBe(0);
+          const report: ReportJson = JSON.parse(readFileSync(json, "utf8"));
+          const named = namedInReport(report);
+          const reasons = reasonsInReport(report);
+          for (const [id, pair] of Object.entries(NOT_READ_PAIRS)) {
+            expect(reasons.get(`${id}-breach.md`)?.has(pair.control), `${id} control on ${route.name}`).toBe(true);
+            expect(named.get(`${id}-breach.md`), `${id} checks on ${route.name}`).toEqual(named.get(`${id}-twin.md`));
+            expect(reasons.get(`${id}-breach.md`), `${id} findings on ${route.name}`).toEqual(reasons.get(`${id}-twin.md`));
+          }
+        } finally {
+          rmSync(json, { force: true });
+        }
+        expect(requests, route.name).toEqual([]);
+      }
+      for (const id of Object.keys(NOT_READ_PAIRS)) {
+        const clause = CLAUSES.find(found => found.id === id);
+        expect([clause?.state, clause?.checks], id).toEqual(["not-read", []]);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 60000);
 
   test("the states tally to every clause, with today's count in each", () => {
     const tally: Record<ClauseState, number> = { "fault": 0, "advisory": 0, "not-read": 0, "needs-two-versions": 0, "not-checkable": 0 };
