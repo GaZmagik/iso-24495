@@ -138,7 +138,7 @@ export const PINNED_DOCUMENT_TEXT: Record<string, string[]> = {
     "- **Calibration limits.** We relied on GitHub's licence label without screening content. Three model families provided labels. The owner labelled five items. Model behaviour may drift.",
     "- **Agreement with labels.** The lower bounds assume independent clusters. They give no probability of success for an individual document.",
     "- **Recognition remains unmeasured.** Raw HTML structure and custom anchors are unsupported. Badge alternative text can be stale, and external versioning can cause advisory false positives.",
-    "- **Service details remain unverified.** Pricing, retention and live transport behaviour were not checked. Findings remain proxies rather than ISO judgements.",
+    "- **Service limits.** The plugin quotes TypeSafe's published rates but does not check them against a bill. Retention and live transport behaviour have not been checked. Findings remain proxies rather than ISO judgements.",
     "- **The calibration documents are not shipped.** They are other people's text, so they are not in this repository. The four calibration tests read them from the folder named by `ISO_24495_CALIBRATION_FIXTURES`. Without them, those tests are skipped and shown as skipped, in GitHub Actions too.",
     "",
     "### Changed",
