@@ -50,6 +50,7 @@ const HEADER = ["| File | Line | Rule | Finding |", "|------|------|------|-----
 export function formatLocal(findings: readonly FileFinding[]): string {
   return ["Local Markdown findings", ...HEADER,
     ...findings.map(finding => `| ${safePathCell(finding.file)} | ${finding.line} | ${finding.rule} | ${safeCell(finding.detail)} |`),
+    "",
     "Local findings stay on this machine.",
   ].join("\n");
 }

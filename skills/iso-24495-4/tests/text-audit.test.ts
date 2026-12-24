@@ -230,6 +230,25 @@ describe("runCli", () => {
     }
   });
 
+  // By default a heading between two "---" lines at the top is a YAML comment
+  // in front matter. Read as text, it is a heading, and the heading acronym
+  // rule must read it as every other rule does.
+  test("--no-front-matter lets the heading acronym rule read a heading between two leading rules", () => {
+    const project = makeProject();
+    try {
+      const delimited = join(project, "delimiters.md");
+      writeFileSync(delimited, "---\n\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
+      const control = join(project, "control.md");
+      writeFileSync(control, "\n## Configure CORS headers\n\n---\n\nUse this guide to set up the service.\n");
+      expect(headingAcronymLines(project, delimited, [])).toEqual([]);
+      expect(headingAcronymLines(project, delimited, ["--no-front-matter"])).toEqual(["3"]);
+      expect(headingAcronymLines(project, control, ["--no-front-matter"])).toEqual(["2"]);
+      expect(headingAcronymLines(project, control, [])).toEqual(["2"]);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   test("rejects malformed options before writing any output", () => {
     const project = makeProject();
     const originalDirectory = process.cwd();
@@ -555,6 +574,7 @@ describe("the two-version comparison, given --before", () => {
         "|------|--------|-------|---------|",
         "| dropped | 3 | | No unchanged copy is in the new version: \"Open the vent.\" |",
         "| added | | 4 | Not in the original or the author's wording. Confirm its source: \"Check the gauge.\" |",
+        "",
         "Kept 2: moved 0, steps out of order 0. Rewritten 0. Into new tables 0. Dropped 1. Added 1. Values not found 0. From the author 0. Marked gaps 0. New headings 0. Headings gone 0. New labels 0. Labels gone 0.",
         "The comparison reads wording, not meaning.",
         "It pairs a reworded unit only where the two share half the longer one's words or more, and reads only figures and code spans as values.",
@@ -629,7 +649,7 @@ describe("the two-version comparison, given --before", () => {
         output.writeErr,
       )).toBe(0);
       const lines = output.stdout[1]?.split("\n") ?? [];
-      expect([lines[0], lines[3], lines[4]]).toEqual([
+      expect([lines[0], lines[3], lines[5]]).toEqual([
         "Restructure comparison: before `old.md`, after `new.md`, author's wording `notes.txt`",
         "| from the author | | 3 | Matches the author's wording: \"Readers are fitters.\" |",
         "Kept 1: moved 0, steps out of order 0. Rewritten 0. Into new tables 0. Dropped 0. Added 0. Values not found 0. From the author 1. Marked gaps 0. New headings 0. Headings gone 0. New labels 0. Labels gone 0.",
@@ -664,9 +684,10 @@ describe("the two-version comparison, given --before", () => {
       const json = join(project, "report.json");
       const output = capture();
       expect(runCli(["bun", "audit-text-cli.ts", join(project, "new.md"), "--before", join(project, "old.md"), "--json", json], output.writeOut, output.writeErr)).toBe(0);
-      expect(output.stdout[1]?.split("\n").slice(3, 6)).toEqual([
+      expect(output.stdout[1]?.split("\n").slice(3, 7)).toEqual([
         "| step order | 1 | 2 | A step of an ordered list now stands in another order against its neighbouring steps, so it is listed here and not as moved. Put it back, or confirm the steps can happen in this order: \"Close the valve.\" |",
         "| moved | 4 | 4 | Kept, but moved out of its original order. Check that it keeps what it depends on and the claim it qualifies: \"This keeps water out.\" It opens with \"This\". Check what \"This\" refers to in its new place. |",
+        "",
         "Kept 5: moved 1, steps out of order 1. Rewritten 0. Into new tables 0. Dropped 0. Added 0. Values not found 0. From the author 0. Marked gaps 0. New headings 0. Headings gone 0. New labels 0. Labels gone 0.",
       ]);
       const report = JSON.parse(readFileSync(json, "utf8")) as { restructure: { moved: unknown; stepOrder: unknown } };
@@ -865,4 +886,13 @@ function recordingFetch(requests: string[]): (url: string) => Promise<Response> 
     requests.push(url);
     return Response.json({});
   };
+}
+
+/** The lines the text audit prints a heading-acronym-undefined finding on, for one file and its options. */
+function headingAcronymLines(project: string, file: string, options: readonly string[]): string[] {
+  const output = capture();
+  expect(runCli(["bun", "audit-text-cli.ts", file, ...options, "--project-dir", project], output.writeOut, output.writeErr)).toBe(0);
+  return output.stdout.join("\n").split("\n")
+    .filter(line => line.includes("heading-acronym-undefined"))
+    .map(row => row.split(" | ")[1] ?? "");
 }

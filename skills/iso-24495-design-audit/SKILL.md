@@ -16,6 +16,7 @@ bun <skill-directory>/scripts/design-audit-cli.ts <file-or-directory> --project-
 ```
 
 Run every check of the offline [text audit](../iso-24495-text-audit/SKILL.md), including its [local Markdown checks](../iso-24495-text-audit/SKILL.md#local-markdown-checks).
+That includes its [heading acronym check](../iso-24495-text-audit/SKILL.md#heading-acronyms), whose finding says that some flagged words are names, and that about 86 in 100 of its warnings were right when measured.
 Report findings and prompts with their file and line.
 The user decides whether each matters to their readers.
 
@@ -145,5 +146,5 @@ The words never include the service's reply or the key. An unexpected error prin
 - **Request report locations:** Create a report only when the user requests one and names its path.
 - **Keep decisions qualified:** Findings are proxies, not ISO judgements or document approval.
 - **State the scope:** This is a partial audit based on Part 5. The optional Jev result covers opening purpose.
-- **Expect set-aside documents:** A document that meets one of the text audit's three conditions is named with the reason and counted as skipped. It gets no local, offline or Jev finding and no request. Other differences from CommonMark remain, as issue #95 records.
+- **Expect set-aside documents:** A document that meets one of the text audit's four conditions is named with the reason and counted as skipped. It gets no local, offline or Jev finding and no request. Other differences from CommonMark remain, as issue #95 records.
 - **Interpret with Part 5:** Use `iso-24495-5`, whose standard is an unpublished draft, when discussing document design.

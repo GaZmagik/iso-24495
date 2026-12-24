@@ -117,7 +117,7 @@ const EXCERPT_LENGTH = 60;
  *     `blocksInDoubt` names any of the texts, every text counts as having
  *     no units, so nothing is reported moved, dropped or added, and
  *     `setAside` names each text it named. There `parse.ts` and CommonMark
- *     may read code blocks differently, and a unit could be text a renderer
+ *     may read the structure differently, and a unit could be text a renderer
  *     shows as code.
  */
 export function compareVersions(before: string, after: string, authorText: string | null, reading: Reading = {}): Comparison {
@@ -303,7 +303,8 @@ export function documentUnits(text: string, reading: Reading = {}): Unit[] {
 /**
  * The comparison as a table of what it found, a line of counts and two
  * closing statements, with a third when a value was looked for in a new
- * version in doubt. It prints only what the comparison reads.
+ * version in doubt. It prints only what the comparison reads. A blank line
+ * closes the table, so a renderer reads no later line as a row.
  *
  * Each dropped unit is a row, in before order, then each value not found,
  * in before order. Then come the after units left over and the kept units
@@ -337,6 +338,8 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     "|------|--------|-------|---------|",
   ];
   if (comparison.setAside !== undefined) {
+    // A blank line keeps the lines below out of the table. Without it, each would render as a row.
+    lines.push("");
     for (const version of comparison.setAside) {
       lines.push(`Not compared: ${SET_ASIDE_NAMES[version].printed} ${safePathCode(setAsidePath(version, paths))} was ${SET_ASIDE_REASON}.`);
     }
@@ -356,6 +359,7 @@ export function formatComparison(comparison: Comparison, paths: ComparedPaths): 
     lines.push(row);
   }
   lines.push(
+    "",
     `Kept ${comparison.kept.length}: moved ${comparison.moved.length}, steps out of order ${comparison.stepOrder.length}. `
       + `Rewritten ${comparison.rewritten.length}. Into new tables ${comparison.tables.reduce((sum, table) => sum + table.sources.length, 0)}. `
       + `Dropped ${comparison.dropped.length}. Added ${comparison.added.length}. Values not found ${comparison.values.length}. `

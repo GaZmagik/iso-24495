@@ -1510,7 +1510,7 @@ describe("a document whose fences parse.ts and CommonMark may pair differently",
   });
 });
 
-describe("a corpus document whose code blocks may be read differently from CommonMark", () => {
+describe("a corpus document whose structure may be read differently from CommonMark", () => {
   test("is skipped, named with its reason, and not counted as read", () => {
     const directory = mkdtempSync(join(tmpdir(), "corpus-set-aside-"));
     try {
@@ -1520,10 +1520,10 @@ describe("a corpus document whose code blocks may be read differently from Commo
       const findings = auditCorpus(directory, (path) => skipped.push(path));
       expect(Object.keys(findings.files)).toEqual(["plain.md"]);
       expect(skipped).toEqual([join(directory, "doubt.md")]);
-      expect(findings.setAside).toEqual([{ path: "doubt.md", reason: "set aside, because its code blocks may be read differently from CommonMark" }]);
+      expect(findings.setAside).toEqual([{ path: "doubt.md", reason: "set aside, because its structure may be read differently from CommonMark" }]);
       const stderr: string[] = [];
       expect(runCli(["bun", "cli", directory], () => {}, (text) => stderr.push(text))).toBe(0);
-      expect(stderr.join("\n")).toContain("warning: set aside, because its code blocks may be read differently from CommonMark:");
+      expect(stderr.join("\n")).toContain("warning: set aside, because its structure may be read differently from CommonMark:");
       expect(stderr.join("\n")).not.toContain("unreadable");
     } finally {
       rmSync(directory, { recursive: true, force: true });

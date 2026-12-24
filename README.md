@@ -124,25 +124,44 @@ A rule can only be as right as the text it reads. So the engine parses Markdown 
 - paragraphs, wherever they sit;
 - list items, which are often the longest sentences in a document;
 - quotations, including GitHub alerts such as `> [!WARNING]`;
-- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading, and reports only uses in prose. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
+- headings, at any depth and in any container, through the heading rules, `link-text`, `image-alt`, `generic-alt`, `provisional-label` and the five word rules named below. `acronym-undefined` reads a definition in a heading and reports uses in prose, while `heading-acronym-undefined` reads headings as [Heading acronyms](#heading-acronyms) describes. Seven layout rules read headings too: `opening-version-date`, `contents-list` and `overview-label` find a title and sections, and `empty-signpost` an empty referral heading, and `uncited-numbering` checks numbered headings. `adjacent-alerts` reads an underline that may make an alert one, `bullet-paragraphs` reads a heading or underline that leaves an item unread. Given `--before`, the two-version comparison counts the headings a restructure adds or removes, once for each heading.
 
 The user-invoked audits also read headings to check for a title and opening prose.
 
 **Not measured, because they are not sentences:**
 
-- fenced and indented code, which is a specimen rather than advice to give back to the writer. `adjacent-alerts` reads no alert below a `<` in it, nor any of a kind whose marker it defines as a link label. Nor does it read one below a line in it that opens an empty quotation or list item, such as `>>`. `bullet-paragraphs` reads no item below a line in it shaped like a fence, or one that starts HTML running past a blank line, such as `<!--`;
+- fenced and indented code, which is a specimen rather than advice to give back to the writer. `adjacent-alerts` reads no alert below a `<` in it, nor any of a kind whose marker it defines as a link label. Nor does it read one below a line in it that opens an empty quotation or list item, such as `>>`. `bullet-paragraphs` reads no item below a line in it shaped like a fence, or one that starts HTML running past a blank line, such as `<!--`. `heading-acronym-undefined` can count a definition in it;
 - tables, whose cells belong to a grid. Five rules read their cells and report findings in them: `table-header`, `link-text`, `image-alt`, `generic-alt` and `provisional-label`. `acronym-undefined` reads a definition in a cell, `adjacent-alerts` reads no alert below a `<` in one, and `bullet-paragraphs` no item below one holding `<!--`. Two layout rules, `opening-version-date` and `contents-list`, read an edition field or a contents list set out in a table, and `empty-signpost` counts a table beneath a referral heading as content. Given `--before`, the two-version comparison compares their cells too;
-- YAML front matter, which is metadata, unless the audit is told the text has none. `adjacent-alerts` reads no alert below a `<` in it, or below a line in it that opens an empty list item. Nor does `bullet-paragraphs` read an item below a line in it shaped like a fence, starting HTML that runs past a blank line, or opening an empty list item;
+- YAML front matter, which is metadata, unless the audit is told the text has none. `adjacent-alerts` reads no alert below a `<` in it, or below a line in it that opens an empty list item. Nor does `bullet-paragraphs` read an item below a line in it shaped like a fence, starting HTML that runs past a blank line, or opening an empty list item. `heading-acronym-undefined` can count a definition in it;
 - a GitHub alert label, which is a label, though `adjacent-alerts` reads it to tell one kind of alert from another;
 - a task marker, which is a control rather than two words.
 
 The parser is checked against the CommonMark reference implementation. 302 documents are recorded in `skills/iso-24495-4/tests/fixtures/reference-blocks.ts`, and every one that this engine reads differently carries the reason why. The reference is not a dependency: it was installed outside the repository, asked once, and its answers kept.
 
-Three conditions on a document's plain text are known to go with this engine reading code blocks differently from CommonMark. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence inside front matter, which CommonMark, having no front matter, may read as a fence. The last is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+Four conditions on a document's plain text are known to go with this engine reading its structure differently from CommonMark or a browser. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence inside front matter, which CommonMark, having no front matter, may read as a fence. A third is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+
+The fourth is a tag or further markup after a comment, an instruction, a declaration or a `<![CDATA[` section, in the HTML block that it starts. An example is `<!-- note --><span hidden>`. A browser can hide or show such text in ways the engine does not follow. Such a line shown as code, in a fence or indented, does not count.
 
 Every audit sets aside a document that meets one of these conditions. It names the file and the reason, and gives it no finding and no Jev request. The text, corpus and design audits count it as a skipped entry, not a file read. The pull request audit says it did not check such a description, and still exits 0.
 
 Given `--before`, a comparison with any such version compares nothing, and names each such version and its reason. The conditions are broad, so some documents that only resemble them are set aside too, such as one with a raw element start tag in inline code. They are not every way the two readers differ, and issue #95 records others.
+
+Three kinds of difference are now fixed. A fence inside a generic HTML block, such as one that `<div>` opens, now ends where the block ends. Where a comment, a processing instruction, a declaration or a `<![CDATA[` section starts an HTML block, the rest of its closing line is read as text, as CommonMark reads it. It holds no fence, Markdown link, image, table row or heading, and it joins no line below it.
+
+The first condition above still sets aside a document with a fence after a comment, an instruction or a declaration. A fence after a `<![CDATA[` section is read as text.
+
+A list item whose line ends at its marker now takes its content from one column past the marker, and no line below continues it lazily. A blank line straight after any empty list item ends it.
+
+These differences remain. The engine does not know when it meets one:
+
+- A `##` line inside a generic HTML block counts as a heading, though it shows as text. Other Markdown in such a block is read as it was before, too.
+- A list marker followed by spaces or a tab and nothing else still takes its content column from those spaces. The renderers agree on text below such a marker, but disagree on a fence that closes outside the item.
+- Text below an empty quotation, such as a line holding only `>`, is read as part of the quotation. Both renderers show it outside.
+- A browser hides everything after an unclosed comment. The engine stops hiding at the end of the list item or quotation that holds the comment.
+- A `<![CDATA[` section inside a generic HTML block is read as a line of that block. A browser hides it up to its first `>`.
+- Words inside hidden HTML in a paragraph or an HTML block, such as a span or a div marked hidden, can reach the findings and the Jev opening.
+- Words that a stylesheet or a class hides can reach the findings and the Jev opening.
+- Where commonmark.js and Bun disagree, the engine may follow either. Known cases are `<Div >`, `<Div` followed by a no-break space, an empty item inside another such as `- -` above a fence, tabs, byte order marks and lowercase declarations.
 
 ## User-invoked text audit
 
@@ -164,8 +183,10 @@ The audit reads Markdown as written and does not interpret raw HTML. It sets HTM
 
 A leading `---` block is front matter, which the prose checks set aside as metadata. Text that cannot carry metadata, such as a pull request description, takes `--no-front-matter`, and the block is then read as text.
 
-Seven Markdown layout rules add contents navigation, an edition metadata advisory, unordered bullet depth and one paragraph to a bullet. They also add an overview before detail, an empty signpost check and an adjacent alerts check.
-Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus. The three newest rules were run on one, as their paragraphs below say.
+Eight Markdown layout rules add contents navigation, an edition metadata advisory, unordered bullet depth and one paragraph to a bullet. They also add an overview before detail, an empty signpost check, an adjacent alerts check and a question about heading numbers.
+Their [recognition limits](skills/iso-24495-text-audit/SKILL.md#markdown-layout-recognition) remain unmeasured on a corpus, with four exceptions. The `empty-signpost`, `adjacent-alerts` and `bullet-paragraphs` rules were run on one, as their paragraphs below say.
+
+On 822 third-party Markdown files, `uncited-numbering` asked 11 questions and abstained on 197 files. Without its empty-container guard it abstained on 164 and asked the same 11. Whether those questions were right was not measured.
 
 The edition advisory applies only to titled documents and asks whether readers need a version or date.
 Files named `readme`, `contributing`, `security` or `pull_request_template` are exempt in any folder, regardless of case or extension.
@@ -202,6 +223,17 @@ To clear it, join the paragraphs into one paragraph on one idea, or promote the 
 It found 11 in 4 of 822 third-party Markdown files, 8 of them in one file, and none in this repository's own documents.
 Each of the 11 was read and judged a true finding.
 
+### Heading acronyms
+
+The `heading-acronym-undefined` rule reads Markdown alone. It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
+It can report an acronym on a shipped list of 1342, and an acronym that `acronym-undefined` reports can go unreported here.
+It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
+Some words it flags are names, such as `TODO`, `PHP` and `AMD`, and its finding says so; leave a name as it is.
+
+It was measured once on 63 warnings sampled from public READMEs and contributing guides. It kept 44, and 38 were right: a strict precision of 86.4 per cent, with a 95 per cent interval of 72.7 to 94.8 per cent.
+It misses acronyms off its list, such as `PVC` and `NFT`, and it passes over some headings to avoid false warnings.
+Clause 2c's limits in the checklist say more. The list is frozen measurement data, and changing it voids the figure.
+
 ### Heading numbering and declared facts
 
 The `uncited-numbering` rule asks whether readers need to cite numbered headings when it finds no citation by number in the file.
@@ -211,6 +243,7 @@ References such as `see section 2`, `the second step` and `#2-setup` count, even
 The check searches code, comments and front matter for citations and skips contents sections, including `On this page`.
 
 If front matter, HTML, a table or a fence makes the heading reading uncertain, the report names the file and explains why it skipped the numbering check.
+An empty list item or quotation, such as `-` or `>` alone, has the same effect when a line shaped like a fence stands anywhere below it, however far down.
 The JavaScript Object Notation (JSON) report lists these files under `numberingSetAside`.
 The other checks use the ordinary audit rules for those files.
 

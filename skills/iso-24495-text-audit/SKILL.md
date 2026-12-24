@@ -25,7 +25,9 @@ The `prose-enumeration` rule flags three or more distinct ranks in a prose block
 
 The audit reads Markdown as written and does not interpret raw HTML. It sets HTML tags aside and reads the text between them, even where GitHub would hide or change that text.
 
-The audit sets aside a document that meets one of three conditions on its plain text, each a known way for it to read code blocks differently from CommonMark. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter, which CommonMark may read as a fence. The last is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+The audit sets aside a document that meets one of four conditions on its plain text, each a known way for its reading to differ from CommonMark or a browser. One is a fence straight after the end of a comment, a processing instruction or a declaration on the same line. Another is a line shaped like a fence in front matter that is read as front matter, which CommonMark may read as a fence. A third is a raw element start tag, such as pre, whose end lines differ. After it, the first line holding any raw element's exact end tag is not the first holding its own end tag, spaced or not (either may be missing).
+
+The fourth is a tag or further markup after a comment, an instruction, a declaration or a `<![CDATA[` section, in the HTML block that it starts. An example is `<!-- note --><span hidden>`. A browser can hide or show such text in ways the engine does not follow. Such a line shown as code, in a fence or indented, does not count.
 
 A set-aside document gets no finding. Each set-aside file is named on standard error with the reason, and listed under `setAside` in the `--json` report. It counts as a skipped entry, not a file read, and the exit code does not change. The Jev routes plan it no request. With `--before`, a comparison with any such version compares nothing, names each such version and its reason, and lists them under `notCompared`.
 
@@ -48,7 +50,7 @@ Front matter is excluded from prose checks, but recognised edition metadata can 
 - **Bullet paragraphs:** Report an unordered item that holds two or more paragraphs and nothing else, naming how many. An item that holds code, a quotation, a list, a table, a heading or HTML is not read, nor is one in a quotation or four or more columns in. Blank lines between items do not count, so a loose list of one-paragraph items is not reported. It reports only items it is sure of, so some go unreported.
 - **Overview label:** At six root H2 sections, require an Overview or Summary heading before the first content H2, at any heading level outside lists and quotations.
 - **Empty signpost:** Report a heading worded as a referral, such as See also, Related or Resources, with nothing beneath it. Blank lines, comments, one-line link definitions, thematic breaks and invisible text count as nothing. Any other line counts as content, so some sections that show nothing go unreported. Its section ends at the next heading at its level or above, and headings in lists and quotations are not read.
-- **Uncited numbering:** Ask whether readers need the numbers when two neighbouring headings are numbered and the file contains no reference to a heading by number. Exclude headings within lists or quotations and the first level-1 heading. If front matter, HTML, a table or a fence makes the reading uncertain, explain the abstention. The JSON report lists it under `numberingSetAside`.
+- **Uncited numbering:** Ask whether readers need the numbers when two neighbouring headings are numbered and the file contains no reference to a heading by number. Exclude headings within lists or quotations and the first level-1 heading. If front matter, HTML, a table or a fence makes the reading uncertain, explain the abstention. An empty list item or quotation, such as `-` or `>` alone, anywhere above a line shaped like a fence has the same effect. The JSON report lists it under `numberingSetAside`.
 - **Adjacent alerts:** Report a GitHub alert, such as `> [!NOTE]`, that follows an alert of the same kind with only blank lines between. Alerts of different kinds, alerts in lists or quotations, and alerts with anything else between them are not reported. It reports only alerts it is sure of, so any below a `<` and some others go unreported. Ask whether the two serve one purpose before merging them.
 
 Check the declared facts before interpreting a numbering result.
@@ -108,6 +110,17 @@ It does not require authors to add one.
 The overview label ignores case, inline formatting and a leading decimal section number.
 Bold prose and contents entries do not qualify.
 The separate need for a conclusion before detail is not detected mechanically, and no approved Jev gate supplies that judgement.
+
+## Heading acronyms
+
+The `heading-acronym-undefined` rule also reads Markdown alone.
+It is a heuristic that looks for an acronym of 2 to 4 capitals that a heading of level 2 to 6 uses before the document explains it.
+It can report an acronym on its shipped list of 1342, and an acronym that `acronym-undefined` reports can go unreported here.
+It judges where a heading sits by the heading's first source line, so it can report some headings inside lists and quotations, and skips others.
+
+Some words it flags are names, such as `TODO` or `PHP`, so its finding says so and asks you to leave a name as it is.
+When it was measured on 63 warnings from public READMEs and contributing guides, 38 of the 44 it kept were right: a strict precision of about 86 in 100.
+Clause 2c's limits in the Part 5 checklist name what it misses.
 
 ## Workflow
 

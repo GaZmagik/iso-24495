@@ -442,23 +442,27 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
  * File names use code spans. Other cells escape pipes and control characters.
  */
 export function formatFindings(report: JevReport): string {
-  const lines = ["Jev checks pending recalibration", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
+  // A blank line after each table keeps the text below it out of that table.
+  // The leading blank keeps this heading clear of whatever ends the preview
+  // printed before.
+  const lines = ["", "Jev checks pending recalibration", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
     ...(report.failure === undefined ? [] : [`Failure: ${safeText(report.failure)}`]),
     ...(report.notSent ?? []).map(document => `Not sent: ${safePathCode(document.file)}, because its ${safeText(document.reason)}.`), LIMITATION,
     ...formatEvidence(report.evidence),
+    "",
     ...FINDINGS_HEADER];
   for (const result of report.results) {
     const diagnosis = result.diagnosisGate;
     const refinement = diagnosis === undefined ? "" : ` neither score ${diagnosis.score}, cut-off ${diagnosis.cutOff}, prerequisite ${diagnosis.prerequisite}.`;
     lines.push(`| ${safePathCell(result.file)} | ${result.line} | ${result.id} | ${result.rule} | ${result.band} | ${result.score} | ${result.cutOff} | ${safeCell(result.detail)}${refinement} Excerpt: ${safeCell(result.excerpt)} |`);
   }
-  lines.push("| File | Check | Assessed | Fail | Unsure | Skipped |", "|------|-------|----------|------|--------|---------|");
+  lines.push("", "| File | Check | Assessed | Fail | Unsure | Skipped |", "|------|-------|----------|------|--------|---------|");
   for (const coverage of report.coverage) {
     for (const [check, counts] of Object.entries(coverage.checks)) {
       lines.push(`| ${safePathCell(coverage.file)} | ${check} | ${counts.assessed} | ${counts.fail} | ${counts.unsure} | ${counts.skipped} |`);
     }
   }
-  lines.push("Unsure asserts no fault. Findings are proxies, not an ISO judgement.");
+  lines.push("", "Unsure asserts no fault. Findings are proxies, not an ISO judgement.");
   return lines.join("\n");
 }
 
@@ -550,7 +554,7 @@ function runFacts(mode: "text" | "design", args: Arguments, selection: Selection
   };
 }
 function formatMechanical(findings: Findings): string {
-  return ["Mechanical findings", "| File | Line | Rule | Finding |", "|------|------|------|---------|", ...Object.entries(findings.files).flatMap(([file, result]) => result.violations.map(finding => `| ${safePathCell(file)} | ${finding.line} | ${finding.rule} | ${safeCell(finding.detail)} |`)), "Mechanical findings are proxies, not an ISO judgement.", ...formatNumberingSetAside(findings)].join("\n");
+  return ["Mechanical findings", "| File | Line | Rule | Finding |", "|------|------|------|---------|", ...Object.entries(findings.files).flatMap(([file, result]) => result.violations.map(finding => `| ${safePathCell(file)} | ${finding.line} | ${finding.rule} | ${safeCell(finding.detail)} |`)), "", "Mechanical findings are proxies, not an ISO judgement.", ...formatNumberingSetAside(findings)].join("\n");
 }
 
 /** Every local finding of the selection, in document order, each with its file. */
