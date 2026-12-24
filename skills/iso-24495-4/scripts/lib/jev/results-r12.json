@@ -1,0 +1,45 @@
+{
+  "sourceCommit": "d4a9d5288986f5475676255a8ff7331ec8cd2aee",
+  "tag": "jev116-result-fail",
+  "model": "jev-1.16.0",
+  "arm": "A",
+  "sampleSize": 3000,
+  "requiredBound": "0.95",
+  "eligibleForRelease": false,
+  "gates": [
+    {
+      "id": "purpose:fail",
+      "cutOff": "0.87",
+      "dependencies": [],
+      "clusters": 2044,
+      "wrong": 97,
+      "bound": "0.9440673428709935",
+      "safeguard": {
+        "S": 1648,
+        "W": 97,
+        "met": false
+      }
+    },
+    {
+      "id": "purpose:diagnosis:neither",
+      "cutOff": "0.83",
+      "dependencies": [
+        "purpose:fail"
+      ],
+      "clusters": 1487,
+      "wrong": 91,
+      "bound": "0.9275813529941926",
+      "safeguard": {
+        "S": 1140,
+        "W": 91,
+        "met": false
+      }
+    }
+  ],
+  "hashes": {
+    "protocol": "80e38087ced2f997b295337765c12f2299538894c2dd627a4ee3c1b8a936a817",
+    "lock": "1c1cfbef20c3b7ee5c79ac75fffaad314efb99ddc76b015373d478f94d9ab982",
+    "bounds": "4c71740dd9090fbb20ac804a1a63f6b34d0e059dc6b00a6f5c6f56838322d3f3",
+    "opening": "c2cf04f1eae0c417b32d965d1622564347eaf214a6d1becf5252efe8679e7a24"
+  }
+}

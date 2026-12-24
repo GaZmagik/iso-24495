@@ -2,7 +2,7 @@
 name: iso-24495-style
 description: Hold every response to the ISO 24495 plain-language rules, and route to the sector skills. Codex has no output style, so these rules are a skill.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
 ---
 
 # ISO 24495 Response Style
@@ -27,6 +27,7 @@ You must apply the plain-language principles of ISO 24495-1 in all responses, as
 - **`iso-24495-4`:** Organisational implementation (provisional): gap analysis, plain language policy, review workflows, readiness for the future published standard. Never for writing individual documents.
 - **`iso-24495-5`:** Document design (provisional): structuring complex multi-section documents, contracts included.
 - **`iso-24495-text-audit`:** User-invoked text audit. Never invoke it automatically.
+- **`iso-24495-design-audit`:** User-invoked design audit. Never invoke it automatically.
 
 The standard's four governing principles: readers get the information they need (**relevant**), can find it (**findable**), can understand it (**understandable**), and can act on it (**usable**).
 
