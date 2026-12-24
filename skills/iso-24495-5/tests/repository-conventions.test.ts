@@ -703,6 +703,7 @@ describe("repository writing conventions", () => {
     "- **`iso-24495-4` (Organisational Implementation, provisional):** Activate it only for organisational work: gap analysis, maturity assessment, policy drafting, review workflow design, or readiness for the future published standard. Never activate it for writing, rewriting, or reviewing individual documents.",
     "- **`iso-24495-5` (Document Design, provisional):** Activate when producing complex multi-section documents (reports, specifications, guides, contracts) where layout, visual hierarchy, and navigation aids shape readability.",
     "- **`iso-24495-text-audit` (Text Audit):** Never activate automatically. The user invokes it to audit one selected text file or directory.",
+    "- **`iso-24495-design-audit` (Design Audit):** Never activate automatically. The user invokes it to audit one selected Markdown file or directory.",
   ];
 
   const styleRoutingLines = [
@@ -712,12 +713,13 @@ describe("repository writing conventions", () => {
     "- **`iso-24495-4`:** Organisational implementation (provisional): gap analysis, plain language policy, review workflows, readiness for the future published standard. Never for writing individual documents.",
     "- **`iso-24495-5`:** Document design (provisional): structuring complex multi-section documents, contracts included.",
     "- **`iso-24495-text-audit`:** User-invoked text audit. Never invoke it automatically.",
+    "- **`iso-24495-design-audit`:** User-invoked design audit. Never invoke it automatically.",
   ];
 
   const readmeLines = [
     "| `iso-24495-2` | **Legal writing.** Extends the core skill for contracts, licences, and compliance text: standardised modal verbs, no legalese, named actors, structured conditional clauses, defined terms, cross-references that name what they point at, stable clause identifiers, a summary layer over the operative text, and section names a reader can navigate by. |",
     "| `iso-24495-3` | **Science and technical writing.** Extends the core skill for documentation, architecture, and code review: progressive disclosure, exact file citations, defined acronyms, text alternatives for diagrams, and the stages placed inside the document levels of `iso-24495-5`. |",
-    "The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. The text audit never activates automatically.",
+    "The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. Neither `iso-24495-text-audit` nor `iso-24495-design-audit` activates automatically.",
   ];
   test("the lines this branch wrote elsewhere are exactly this text", () => {
     const legal = readFileSync(join(SKILLS_ROOT, "iso-24495-2", "SKILL.md"), "utf8");
@@ -971,12 +973,9 @@ describe("repository writing conventions", () => {
     // The code skill is deliberately absent from both lists, because code
     // sits outside the standard. The core skill hosts the routing list, so
     // it does not route itself, though the output style still names it.
-    // Three skills are deliberately unrouted. Code sits outside the standard,
-    // and the style skill holds the output style itself rather than being a
-    // destination anyone routes to. The design audit sends a document to an
-    // outside service, so it runs only when the user invokes it by name, and
-    // no routing list names it.
-    const unrouted = new Set(["iso-24495-code", "iso-24495-design-audit", "iso-24495-style"]);
+    // Code sits outside the standard. The style skill holds the list itself.
+    // Both audits appear in the lists so readers know to invoke them explicitly.
+    const unrouted = new Set(["iso-24495-code", "iso-24495-style"]);
     const hostsTheList = "iso-24495-1";
 
     // A skill is any directory holding a SKILL.md under either root, which is

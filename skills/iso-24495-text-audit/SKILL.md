@@ -36,15 +36,18 @@ The conditions are broad, so some documents that only resemble them are set asid
 ## Markdown layout recognition
 
 Eight additional mechanical rules apply to Markdown, while `.txt` remains mechanical-only without structural checks.
-These recognition choices are project proxies and remain unmeasured on a corpus.
+The project ran `empty-signpost`, `adjacent-alerts`, `bullet-paragraphs` and `uncited-numbering` on 822 third-party Markdown files.
+The other four have no corpus measurements.
+
+[Issue #46](https://github.com/GaZmagik/iso-24495/issues/46) covers table rows without pipe characters. The audit can read them as prose. Put pipes around each row to avoid this.
+
 Raw HTML structure, code and comments are excluded, though the empty signpost rule counts code and any raw HTML other than a comment beneath a heading as content.
 
 The adjacent alerts rule reads no alert below any `<`, even in code, comments or front matter, nor one whose marker the text defines as a link label. Nor does it read one below a line that opens an empty quotation or list item, such as `> >`, `>>` or `-`.
 The bullet paragraphs rule reads no item below a line shaped like a fence, fenced code included. Nor does it read one below a line starting HTML that runs past a blank line, such as `<!--`, even in code.
 Front matter is excluded from prose checks, but recognised edition metadata can satisfy the version or date rule.
 
-- **Contents list:** At six root H2 sections, require labelled contents or opening navigation containing two same-document fragment links in one block.
-- **Wording comparison:** At six sections, resolved contents links must use the target H2 wording, preserving case, punctuation and numbering.
+- **Contents list:** At six root H2 sections, require labelled contents or opening navigation containing two same-document fragment links in one block. Resolved contents links must use the target H2 wording, preserving case, punctuation and numbering.
 - **Version or date:** Ask whether a titled document needs edition metadata when none is recognised in its opening or front matter.
 - **Bullet depth:** Report unordered items beyond two unordered ancestors, counting the item itself and ignoring ordered or quote containers.
 - **Bullet paragraphs:** Report an unordered item that holds two or more paragraphs and nothing else, naming how many. An item that holds code, a quotation, a list, a table, a heading or HTML is not read, nor is one in a quotation or four or more columns in. Blank lines between items do not count, so a loose list of one-paragraph items is not reported. It reports only items it is sure of, so some go unreported.
@@ -283,6 +286,10 @@ Three model families provided labels. The owner labelled five items. Model behav
 Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting a purpose result.
 
 Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
+Bun can load `TYPESAFE_API_KEY` from a `.env` file in the working directory. You still need to agree before sending.
+
+Words hidden by HTML attributes or CSS styles can enter the opening sent to Jev. Check the preview for text you cannot see on the page.
+
 Show the full disclosure to the user, including selected files, each proposed opening, the question names, the model, privacy links and possible charges.
 Also show any local findings, such as a missing title, which the preview prints just before it.
 
@@ -293,11 +300,18 @@ Wait for the user's own agreement in the live conversation before adding `--jev 
 Never infer agreement from delegation, your own judgement, or earlier agreement about different files.
 Agents must never add `--yes`.
 
-An interactive send reads exact yes from the controlling terminal, never standard input.
-Piped or redirected input or output requires the user to supply `--yes` in their own command.
+When there are requests to send, the command shows its own plan.
+If standard input and output are both terminals, type exactly `yes` at the controlling terminal, even with `--yes`.
+If either is not a terminal, the command requires `--yes` and skips the prompt.
+Only the user may supply that flag, though the command cannot tell who supplied it.
+
+The command does not compare its plan with a separate `--jev-preview` run.
+
+After agreement it rechecks the selected paths, openings and reasons for refusing documents once before sending.
+If any differ, it stops without sending. Retries use the same captured bytes.
+
 `--send` alone is neither agreement nor a valid text-audit option.
 The CLI refuses Jev options with `--no-front-matter` and conflicting preview/send options.
-Changed payloads require renewed agreement, and retries preserve the captured bytes.
 
 Mechanical findings and Jev results appear in separate report sections and JSON properties.
 Report each document's assessed, failed, unsure and skipped purpose counts.
@@ -306,7 +320,8 @@ Unsure asserts no fault.
 Keep all local findings when Jev fails. A failed request discards every Jev verdict.
 Report the `Failure:` line after "Execution: incomplete.", which names the first failure in fixed words.
 Those words never hold the service's reply, the key or an unexpected error's message.
-Report every skipped entry.
+
+The JSON report gives the first request failure in `jev.failure`. Report every skipped entry.
 
 JSON defaults to excerpts and state hashes.
 Full judged state needs `--include-judged-text --json <requested-report-path>`, disclosed in the preview as a local export of the judged opening.
@@ -320,8 +335,10 @@ Output tokens are free. The preview measures bytes, so it cannot give an exact c
 Retention and live transport behaviour have not been checked.
 
 Exit codes are 0 for completed or preview, 1 for local failure, and 2 for invalid arguments or missing agreement.
-Code 3 covers service, response, model and calibration failures; code 4 covers a missing or invalid key.
-Code 3 also covers an unexpected error, whose message is deliberately not shown.
+Code 3 covers service, response, model and calibration failures, including HTTP 401 and 403.
+It also covers unexpected errors, whose messages stay hidden.
+
+Code 4 means the key is missing, blank or contains a control character. The client checks this locally.
 Neither findings nor unsure results change a completed audit's exit code.
 
 ## Boundaries

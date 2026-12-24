@@ -19,7 +19,7 @@ This repository also packages them as a Claude Code plugin with an **ISO 24495 o
 | `iso-24495-text-audit` | **User-invoked text audit.** Checks a selected `.md`, `.markdown`, or `.txt` file or directory. Reports mechanical findings with locations, without deciding validity or compliance. |
 | `iso-24495-design-audit` | **User-invoked design audit.** Checks selected Markdown offline. On request, Jev gives a second opinion on opening purpose. A send needs agreement and a TypeSafe API key. |
 
-The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. The text audit never activates automatically.
+The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. Neither `iso-24495-text-audit` nor `iso-24495-design-audit` activates automatically.
 
 All skills exempt internal reasoning. The writing skills preserve code blocks, commands, and logs untouched; `iso-24495-code` is the exception, because governing code is its subject. Technical and legal accuracy always supersede formatting rules.
 
@@ -71,7 +71,7 @@ Put that in your project's `AGENTS.md` or in `~/.codex/AGENTS.md`. An `AGENTS.md
 
 ## Usage
 
-Once installed, the agent loads the skills when their descriptions match the task. To apply one explicitly, ask for it by name, for example: "Apply `iso-24495-2` to this licence text."
+Once installed, the agent loads the writing skills when their descriptions match the task. To apply one explicitly, ask for it by name, for example: "Apply `iso-24495-2` to this licence text."
 
 Invoke `iso-24495-text-audit` directly and supply one file or directory. The skill reads only that path and leaves every change to the user:
 
@@ -84,6 +84,8 @@ Invoke `iso-24495-design-audit` the same way. The offline audit and preview need
 ```text
 /iso-24495-plain-language:iso-24495-design-audit docs/guide.md
 ```
+
+**Part 4 gap reports.** Use separate files for `--state` and `--out`. On Windows, two names for a new file, such as `report` and `report::$DATA`, can let the report overwrite the audit history. See [issue #51](https://github.com/GaZmagik/iso-24495/issues/51).
 
 To enforce the core skill on every response, add a line to your agent's instruction file (`CLAUDE.md`, `AGENTS.md`, or equivalent):
 
@@ -154,6 +156,7 @@ A list item whose line ends at its marker now takes its content from one column 
 
 These differences remain. The engine does not know when it meets one:
 
+- [Issue #46](https://github.com/GaZmagik/iso-24495/issues/46) covers table rows without pipe characters. The audit can read them as prose. Put pipes around each row to avoid this.
 - A `##` line inside a generic HTML block counts as a heading, though it shows as text. Other Markdown in such a block is read as it was before, too.
 - A list marker followed by spaces or a tab and nothing else still takes its content column from those spaces. The renderers agree on text below such a marker, but disagree on a fence that closes outside the item.
 - Text below an empty quotation, such as a line holding only `>`, is read as part of the quotation. Both renderers show it outside.
@@ -340,11 +343,17 @@ Output tokens are free. The preview measures bytes, so it cannot give an exact c
 Retention and live transport behaviour have not been checked.
 Read the [privacy policy](https://typesafe.ai/legal/privacy-policy) and [Data Processing Agreement](https://typesafe.ai/legal/data-processing).
 
-`--send` alone is never agreement.
-An interactive command requires exact yes from the controlling terminal.
-Piped or redirected input or output requires a user-supplied `--yes` as well.
-Agents show the full disclosure and wait for the user's own live agreement; they must never add `--yes`.
-Changed payloads require renewed agreement, and retries preserve the captured bytes.
+Show the disclosure and wait for the user's agreement before each send. Agents must never add `--yes`.
+
+When there are requests to send, the command shows its own plan.
+If standard input and output are both terminals, type exactly `yes` at the controlling terminal, even with `--yes`.
+If either is not a terminal, the command requires `--yes` and skips the prompt.
+Only the user may supply that flag, though the command cannot tell who supplied it.
+
+`--send` alone never gives agreement. The command does not compare its plan with a separate `--jev-preview` run.
+
+After agreement it rechecks the selected paths, openings and reasons for refusing documents once before sending.
+If any differ, it stops without sending. Retries use the same captured bytes.
 
 The reports list mechanical findings, local Markdown findings and any Jev results in separate sections and JSON properties.
 JSON defaults to excerpts and state hashes.
@@ -354,20 +363,29 @@ Credentials and raw responses are never saved.
 A local send log records transmission rather than proof of agreement.
 
 Sending requires Bun and a key in `TYPESAFE_API_KEY`.
+Bun can load `TYPESAFE_API_KEY` from a `.env` file in the working directory. You still need to agree before sending.
+
 The client permits four concurrent requests and six attempts for each request, with a 30-second timeout per attempt.
 It retries connection failures, timeouts, 429, 5xx and answers that fail a value check, and never replaces an accepted answer.
+
+The client checks the probability sum first with floating-point arithmetic and then with exact decimals.
+Both checks allow a difference of 0.01 from 1.
+Rounding in the first check can cause a retry even when the exact sum is 0.99 or 1.01.
+See [issue #98](https://github.com/GaZmagik/iso-24495/issues/98).
 
 A reply that is not JSON, or that names another model, ends its request with no further attempt.
 Once a request fails, no new request starts, but up to three requests already started still finish.
 A failed request discards every Jev verdict and the report states incomplete execution. Local findings stay available through catalogue or service failure.
 
-The line after "Execution: incomplete." gives the first failure in fixed words, and the JSON report holds the same words in `failure`.
+The line after "Execution: incomplete." gives the first failure in fixed words, and the JSON report holds the same words in `jev.failure`.
 Separate words cover a rejected key or permission, any other HTTP refusal, a rate-limited or unavailable service, no answer, no valid answer, another model, a malformed reply and cancellation.
 The words never include the service's reply or the key. An unexpected error prints a generic line instead of its own message.
 
 Exit codes are 0 for completed or preview, 1 for local failure, and 2 for invalid arguments or missing agreement.
-Code 3 covers service, response, model and calibration failures; code 4 covers a missing or locally invalid key.
-Code 3 also covers an unexpected error, whose message is deliberately not shown.
+Code 3 covers service, response, model and calibration failures, including HTTP 401 and 403.
+It also covers unexpected errors, whose messages stay hidden.
+
+Code 4 means the key is missing, blank or contains a control character. The client checks this locally.
 Findings and unsure results never change a completed audit's exit code.
 
 ## Testing policy

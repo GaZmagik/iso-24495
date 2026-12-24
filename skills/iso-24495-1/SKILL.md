@@ -103,3 +103,4 @@ Automatically activate and combine the appropriate domain extension alongside IS
 - **`iso-24495-4` (Organisational Implementation, provisional):** Activate it only for organisational work: gap analysis, maturity assessment, policy drafting, review workflow design, or readiness for the future published standard. Never activate it for writing, rewriting, or reviewing individual documents.
 - **`iso-24495-5` (Document Design, provisional):** Activate when producing complex multi-section documents (reports, specifications, guides, contracts) where layout, visual hierarchy, and navigation aids shape readability.
 - **`iso-24495-text-audit` (Text Audit):** Never activate automatically. The user invokes it to audit one selected text file or directory.
+- **`iso-24495-design-audit` (Design Audit):** Never activate automatically. The user invokes it to audit one selected Markdown file or directory.
