@@ -1,6 +1,6 @@
 ---
 name: iso-24495-design-audit
-description: Audit selected Markdown offline for text and design findings. On request, preview a calibrated second opinion on opening purpose. Requires agreement before sending. Invoke explicitly.
+description: Audit selected Markdown offline for text and design findings. On request, preview a second opinion on opening purpose. Requires agreement before sending. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -33,7 +33,12 @@ The extraction omits recognised front matter, code blocks, empty quotation lines
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
-Pricing, retention and live transport behaviour have not been checked.
+
+[TypeSafe rates](https://docs.typesafe.ai/models) follow Coordinated Universal Time (UTC).
+A million input tokens cost $0.021 through 31 December 2026 and $0.042 from 1 January 2027.
+Output tokens are free. The preview measures bytes, so it cannot give an exact cost.
+
+Retention and live transport behaviour have not been checked.
 
 Link the [TypeSafe privacy policy](https://typesafe.ai/legal/privacy-policy) and [Data Processing Agreement](https://typesafe.ai/legal/data-processing).
 Make no retention promise.
@@ -55,7 +60,7 @@ The log records transmission and does not prove agreement.
 ## Checks and calibration
 
 An opening without a Markdown level-1 title has no purpose request.
-A titled opening with no prose still qualifies for the calibrated check.
+A titled opening with no prose still qualifies for the purpose check.
 The opening extraction leaves out recognised front matter and code blocks.
 A document whose closed leading `---` block fails the calibration's front matter check stays in the local audit.
 The preview names it and queues no request for it.
@@ -68,19 +73,37 @@ The request includes the purpose question and its reader companion.
 The client validates the reader answer and discards it.
 The audit makes no decision on whether the opening names its primary audience.
 
-| Gate | Exact decision | Clusters | Wrong | Lower bound |
-|------|----------------|----------|-------|-------------|
-| Purpose fail | `1 - P(both) >= 0.87` | 187 | 2 | 0.9667172820800516 |
-| Neither diagnosis | Purpose fails; neither wins the non-both comparison; `P(neither) >= 0.83` | 60 | 0 | 0.9512970866899024 |
+Both audits use the arm A request with `jev-1.16.0` and reject replies from other models.
+Only opening purpose has calibration evidence for this model.
+The four options say whether the opening states both the reader's task and the document's scope, the task alone, the scope alone or neither.
 
-Tie order is `task_only`, `scope_only`, `neither`.
-Neither refines one purpose failure rather than adding another finding.
-Other purpose answers are unsure.
-Unsure asserts no fault.
+Compare exact decimals without rounding. The failure score is `1 - P(both)`.
+Flag a failure only at a score of 1.00. Otherwise report "unsure", which asserts no fault.
 
-These are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters.
-They give no probability of success for an individual opening or document.
-The source is calibration tag `results-r11`, commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`, with arm A and model `jev-1.13.0`.
+Within failures, choose the largest probability. For ties, prefer `task_only`, then `scope_only`, then `neither`.
+A "neither" diagnosis explains the failure. Count only one finding.
+
+| Decision | Exact rule | Flagged clusters | Wrong | Lower bound | Unique correct | All errors |
+|----------|------------|------------------|-------|-------------|----------------|------------|
+| Purpose failure | `P(both) = 0.00` | 875 | 13 | 0.97648 | 772 | 13 |
+| Neither | Purpose fails, "neither" wins and `P(neither) >= 0.93` | 681 | 8 | 0.97890 | 636 | 8 |
+
+The [first test](../iso-24495-4/scripts/lib/jev/results-r12.json) failed on 3,000 openings with the original cut-offs.
+Its bounds were 0.944 for failure and 0.928 for "neither".
+We used those results to choose the new cut-offs and fixed them before drawing 2,000 fresh openings.
+The table shows the [single confirmation test](../iso-24495-4/scripts/lib/jev/results-r13.json) from scorer tag `jev116-r13-result-pass`.
+
+Each one-sided 95% lower bound on agreement had to reach 0.95, assuming independent clusters.
+Both decisions also passed the check for repeated openings.
+That check counts every error but credits correct answers only for openings that appear once.
+
+The table rounds the bounds for display. The tests used the full values.
+These results give no probability of success for an individual opening or document.
+
+We used GitHub's MIT or Apache-2.0 licence label without screening content.
+
+Two model families labelled independently. A third labelled items where the first two agreed.
+The owner labelled five items. Model behaviour may drift.
 
 ## Reports and requirements
 
@@ -95,8 +118,10 @@ It marks what the audit can read, not how good the document is, and no Jev answe
 
 Report file, line, item identifier, excerpt, exact score and cut-off.
 Report assessed, failed, unsure and skipped purpose counts for each document.
-Jev reports include the cluster count, disagreements and lower bound for each purpose gate.
-The neither diagnosis separately records its score, 0.83 cut-off and purpose-fail prerequisite.
+Report the revision 13 cluster count, errors and lower bound for each decision.
+
+The JSON report names `jev-1.16.0` in both `jev.model` and `jev.evidenceModel`. Its `jev.calibrated` value of `true` covers opening purpose only.
+The neither diagnosis separately records its score, 0.93 cut-off and purpose-fail prerequisite.
 
 Purpose failures request an explicit reader's task and document scope.
 The neither diagnosis says both are missing.

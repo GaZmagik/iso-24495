@@ -17,7 +17,7 @@ This repository also packages them as a Claude Code plugin with an **ISO 24495 o
 | `iso-24495-5` | **Document design (provisional).** Extends the core skill for structuring complex documents: an opening block, visual hierarchy, navigation aids, layered detail, comparisons, consistent signalling, and a signpost for the reader who wanted a different document. Ships a decision record, a runbook and a design document template. Based on the unpublished ISO/WD 24495-5 working draft. |
 | `iso-24495-code` | **Plain language in code.** Applies the principles to what a person reads in source: the order units appear in, their names, what comments say, and what an error tells the reader who hits it. Measured to change how Claude structures a file, at no cost to correctness. |
 | `iso-24495-text-audit` | **User-invoked text audit.** Checks a selected `.md`, `.markdown`, or `.txt` file or directory. Reports mechanical findings with locations, without deciding validity or compliance. |
-| `iso-24495-design-audit` | **User-invoked design audit.** Checks selected Markdown offline. On request, Jev gives a calibrated second opinion on opening purpose. A send needs agreement and a TypeSafe API key. |
+| `iso-24495-design-audit` | **User-invoked design audit.** Checks selected Markdown offline. On request, Jev gives a second opinion on opening purpose. A send needs agreement and a TypeSafe API key. |
 
 The core skill activates the relevant writing skills automatically. It triggers `iso-24495-2` for legal content, `iso-24495-3` for technical content, and `iso-24495-5` for complex documents. A legal document always pairs with `iso-24495-5`, and a technical one does whenever its output is a document. The text audit never activates automatically.
 
@@ -310,18 +310,34 @@ The client validates the reader answer and discards it.
 If a closed leading `---` block fails the calibration's front matter check, the preview names the file and queues no request for it.
 Both audits still report local findings for that file.
 
-Opening requests reproduce calibration tag `results-r11`, commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`, using arm A and model `jev-1.13.0`.
-Purpose failure uses a cut-off of 0.87 and the neither diagnosis uses 0.83.
-The audit compares exact decimal scores and preserves the original probabilities.
-See the [purpose gates and evidence](skills/iso-24495-design-audit/SKILL.md#checks-and-calibration).
+Both audits use the arm A request with `jev-1.16.0` and reject replies from other models.
+The purpose question asks whether the opening states the reader's task, the document's scope, both or neither.
+The audit compares exact decimals without rounding.
 
-Bounds are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters.
+- It flags a failure only when the probability of "both" is exactly 0.00. Otherwise it reports "unsure" and asserts no fault.
+- Within failures, it reports "neither" only when that option wins outright with a probability of at least 0.93.
+
+The original cut-offs failed on 3,000 openings in revision 12.
+We used those results to choose new cut-offs and fixed them before drawing a fresh sample.
+Both decisions passed once on 2,000 fresh openings in revision 13.
+They also passed when we counted all errors but credited correct answers only for unique openings.
+
+We used GitHub's MIT or Apache-2.0 licence label without screening the content.
+Three model families provided labels. The owner labelled five items.
+
+Model behaviour may drift. [TypeSafe also warns that probabilities can change between versions](https://docs.typesafe.ai/changelog).
+The [one-sided 95% lower bounds](skills/iso-24495-design-audit/SKILL.md#checks-and-calibration) measure agreement with the labels, assuming independent clusters.
 They give no probability of success for an individual document.
-An unsure result asserts no fault.
+Only opening purpose has calibration evidence for this model.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
-Pricing, retention and live transport behaviour have not been checked.
+
+[TypeSafe rates](https://docs.typesafe.ai/models) follow Coordinated Universal Time (UTC).
+A million input tokens cost $0.021 through 31 December 2026 and $0.042 from 1 January 2027.
+Output tokens are free. The preview measures bytes, so it cannot give an exact cost.
+
+Retention and live transport behaviour have not been checked.
 Read the [privacy policy](https://typesafe.ai/legal/privacy-policy) and [Data Processing Agreement](https://typesafe.ai/legal/data-processing).
 
 `--send` alone is never agreement.
@@ -360,7 +376,7 @@ Run `bash scripts/check.sh` before you push. That script is the whole gate, and 
 
 Run `bun install` once after you clone, and have Node on your path. The gate runs a type check and a linter before the tests, and both are development dependencies. The linter starts on Node. The gate installs exactly what `bun.lock` records, and stops when that file and `package.json` disagree.
 
-Four tests check the engine against the design audit's calibration, and they need the calibration documents. These are not in this repository, because they are other people's text. To run the four tests, set `ISO_24495_CALIBRATION_FIXTURES` to a folder holding `requests.json` and `extraction.json`. Without those files, the four tests are skipped, and the test run shows them as skipped.
+Four tests need the historical calibration documents. They check the file hashes, extraction and request bytes, allowing only the model ID to change. The plugin omits those documents because they contain other people's text. To run the four tests, set `ISO_24495_CALIBRATION_FIXTURES` to a folder holding `requests.json` and `extraction.json`. Without those files, the four tests are skipped, and the test run shows them as skipped.
 
 A user of the plugin installs none of this. So the gate copies the working tree to a place with nothing installed, and runs every shipped command there, in each documented mode that works offline. Bun is told not to fetch a missing package during that run.
 

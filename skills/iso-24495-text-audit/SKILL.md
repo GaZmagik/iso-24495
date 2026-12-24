@@ -1,6 +1,6 @@
 ---
 name: iso-24495-text-audit
-description: Audit selected Markdown or text for offline mechanical findings. On request, add a calibrated second opinion on opening purpose. Invoke explicitly.
+description: Audit selected Markdown or text for offline mechanical findings. On request, add a second opinion on opening purpose. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -265,8 +265,22 @@ The default command stays deterministic, offline, free and independent of creden
 Jev options require an explicit user request and apply only to Markdown.
 
 Both audits send the same opening request. It carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
-Jev provides a calibrated purpose result. The client validates the reader answer and discards it.
-Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting them.
+
+The client accepts only `jev-1.16.0`. Only opening purpose has calibration evidence for this model.
+The arm A question asks whether the opening states the reader's task, the document's scope, both or neither.
+
+The audit compares exact decimals. It flags a failure only at `P(both) = 0.00`.
+Within failures, it reports "neither" only if that option wins outright and `P(neither) >= 0.93`.
+A non-zero probability of "both" means "unsure".
+The client validates the reader answer and discards it.
+
+The original cut-offs failed on 3,000 openings. We used those results to choose new cut-offs before drawing 2,000 fresh openings.
+Both decisions passed once on that fresh sample, including the check for repeated openings.
+
+We relied on GitHub's licence label without screening content.
+Three model families provided labels. The owner labelled five items. Model behaviour may drift.
+
+Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting a purpose result.
 
 Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
 Show the full disclosure to the user, including selected files, each proposed opening, the question names, the model, privacy links and possible charges.
@@ -298,7 +312,12 @@ JSON defaults to excerpts and state hashes.
 Full judged state needs `--include-judged-text --json <requested-report-path>`, disclosed in the preview as a local export of the judged opening.
 Never save keys or raw responses.
 A local send log records transmission.
-Pricing, retention and live transport behaviour remain unverified.
+
+[TypeSafe rates](https://docs.typesafe.ai/models) follow Coordinated Universal Time (UTC).
+A million input tokens cost $0.021 through 31 December 2026 and $0.042 from 1 January 2027.
+Output tokens are free. The preview measures bytes, so it cannot give an exact cost.
+
+Retention and live transport behaviour have not been checked.
 
 Exit codes are 0 for completed or preview, 1 for local failure, and 2 for invalid arguments or missing agreement.
 Code 3 covers service, response, model and calibration failures; code 4 covers a missing or invalid key.

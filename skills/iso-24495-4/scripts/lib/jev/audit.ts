@@ -19,12 +19,21 @@ import { safeCell, safePath, safePathCell, safePathCode, safeText, skippedEntryW
  * The version of the disclosure a preview shows before agreement. The send
  * log records it with each send.
  */
-export const DISCLOSURE_VERSION = "0.8.0-r4";
+export const DISCLOSURE_VERSION = "0.8.0-r6";
 /**
  * What a Jev result does not show. Every preview and every report prints
  * it.
  */
-export const LIMITATION = "Jev gives a calibrated second opinion on opening purpose. The reader answer is discarded. Bounds are one-sided 95% lower bounds on agreement for the protocol's cluster representatives, assuming independent clusters. They give no probability of success for a document.";
+export const LIMITATION = [
+  `The calibration for ${MODEL} covers only opening purpose. The audit discards the reader answer.`,
+  'The failure score is one minus the probability of "both". Only an exact zero probability of "both" triggers a failure.',
+  'Within failures, "neither" must win outright with a probability of at least 0.93.',
+  "Revision 12 failed. Its results informed the new cut-offs. Revision 13 confirmed them once on 2,000 fresh openings.",
+  "Both decisions also passed when only unique openings counted towards correct answers and all errors counted.",
+  "The sample used GitHub licence labels without a content screen. Three model families supplied labels and the owner labelled five items.",
+  "Model behaviour may change. The table gives one-sided 95% lower bounds on agreement, assuming independent clusters.",
+  "They give no probability of success for a document.",
+].join(" ");
 /**
  * One line of the local send log, written after a send. It holds the
  * disclosure version, a digest of the payloads sent, the selected paths, the
@@ -68,7 +77,7 @@ interface Arguments { target: string; projectDir: string; send: boolean; yes: bo
 interface Counts { assessed: number; fail: number; unsure: number; skipped: number }
 
 /**
- * One calibrated purpose decision, with the document and title line it is about.
+ * One purpose decision, with the document and title line it is about.
  * `excerpt` is the start of the opening text, made safe to print.
  */
 export interface Judgement extends Decision { file: string; line: number; id: string; excerpt: string; stateHash: string; state?: Record<string, string | number>; detail: string }
@@ -78,6 +87,9 @@ export interface Judgement extends Decision { file: string; line: number; id: st
  * mechanical findings stand. `failure` then says why, in fixed words.
  */
 export interface JevReport {
+  model: string;
+  calibrated: boolean;
+  evidenceModel: string;
   complete: boolean;
   failure?: string;
   limitation: string;
@@ -411,7 +423,8 @@ export function formatPlan(selection: Selection, includeText = false, json?: str
     `Transmission preview: TypeSafe, model ${MODEL}, disclosure ${DISCLOSURE_VERSION}.`,
     "With your agreement, TypeSafe receives one request per eligible Markdown opening. Each request contains the opening text shown below, the model ID, and the full wording of the purpose and reader questions.",
     "The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document. The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.",
-    "Charges may apply. Pricing and retention have not been checked.",
+    "Charges may apply. TypeSafe lists $0.021 per million input tokens through 31 December 2026 UTC and $0.042 per million from 1 January 2027 UTC. Output tokens are free.",
+    "Check current rates at https://docs.typesafe.ai/models. Payload sizes are bytes, not token counts. Retention has not been checked.",
     "Privacy terms: https://typesafe.ai/legal/privacy-policy and https://typesafe.ai/legal/data-processing.",
     ...selection.paths.map(path => `Selected: ${safePath(path)}`),
     ...selection.documents.map(document => document.refusal !== undefined ? `- ${safePath(document.file)}: not sent, because its ${document.refusal}.`
@@ -441,7 +454,7 @@ export function formatFindings(report: JevReport): string {
   // A blank line after each table keeps the text below it out of that table.
   // The leading blank keeps this heading clear of whatever ends the preview
   // printed before.
-  const lines = ["", "Calibrated Jev checks", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
+  const lines = ["", "Jev opening purpose", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
     ...(report.failure === undefined ? [] : [`Failure: ${safeText(report.failure)}`]),
     ...(report.notSent ?? []).map(document => `Not sent: ${safePathCode(document.file)}, because its ${safeText(document.reason)}.`), LIMITATION,
     ...formatEvidence(report.evidence),
@@ -482,6 +495,9 @@ function writeAuditLog(record: AuditLog, path: string): void {
 
 function emptyReport(selection: Selection, evidence: GateEvidence[]): JevReport {
   return {
+    model: MODEL,
+    calibrated: true,
+    evidenceModel: MODEL,
     complete: false,
     limitation: LIMITATION,
     evidence,

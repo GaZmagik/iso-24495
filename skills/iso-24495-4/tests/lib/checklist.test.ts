@@ -520,7 +520,7 @@ const SPECIMENS: Readonly<Record<string, ClauseSpecimen>> = {
  * Jev's answer to the purpose question in every stubbed send: it fails the
  * opening, with the diagnosis neither. The digits are those Jev would send.
  */
-const NO_PURPOSE = { both: "0.04", task_only: "0.04", scope_only: "0.04", neither: "0.88" };
+const NO_PURPOSE = { both: "0.00", task_only: "0.04", scope_only: "0.03", neither: "0.93" };
 
 const EXACT_ANSWERS: ExactAnswers = {
   purpose: Object.fromEntries(Object.entries(NO_PURPOSE).map(([option, value]) => [option, parseDecimal(value)])),
@@ -639,7 +639,7 @@ interface LimitSpecimen extends LimitReading {
 }
 
 /** Purpose answers whose most likely failure is the task alone. */
-const TASK_ONLY: ExactAnswers = { purpose: { both: parseDecimal("0.05"), task_only: parseDecimal("0.80"), scope_only: parseDecimal("0.10"), neither: parseDecimal("0.05") } };
+const TASK_ONLY: ExactAnswers = { purpose: { both: parseDecimal("0.00"), task_only: parseDecimal("0.85"), scope_only: parseDecimal("0.10"), neither: parseDecimal("0.05") } };
 
 /** Purpose answers that say the opening names both the task and the scope. */
 const BOTH_NAMED: ExactAnswers = { purpose: { both: parseDecimal("0.97"), task_only: parseDecimal("0.01"), scope_only: parseDecimal("0.01"), neither: parseDecimal("0.01") } };
@@ -1388,8 +1388,8 @@ const LIMIT_SPECIMEN_DIGESTS: Readonly<Record<string, readonly string[]>> = {
   "12c": ["d230a142efde418d", "bf869cb66a91d31c", "0c0fabba94c93851", "444769517fdfd5cd"],
   "13b": ["b953b20f9ff853b2", "b24f75b567f42726"],
   "15a": ["de56b3a6afc9946f", "4f53cda18c2baa0c"],
-  "15c": ["371efd19a5ca4c2e", "1afc94d906a22e1b"],
-  "15d": ["e5a917bc6401d872", "6b5bdba68c9c7dcb"],
+  "15c": ["c68290f94d53b083", "3a062d6af41bc957"],
+  "15d": ["87de6d93550bb2a0", "fe98b3b00285df11"],
   "15f": ["463bba50c60651a7", "72c02ad5ffca09f8", "cbe52aeab5b5f019"],
   "17a": ["cfc121eded58bd56", "347357b868e06e98"],
   "19b": ["8d7374144d4bb978", "8e3c4f0d60d846d8", "a2f3adc83db9c51d"],

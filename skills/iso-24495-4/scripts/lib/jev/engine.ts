@@ -1,6 +1,6 @@
 import { readDocument } from "../parse.ts";
 import { designFindings, openingSection, type LocalFinding } from "../design-checks.ts";
-import { compare, decimalText, ONE, parseDecimal, subtract, type Decimal } from "./decimal.ts";
+import { compare, decimalText, ONE, parseDecimal, subtract, ZERO, type Decimal } from "./decimal.ts";
 
 /**
  * One request a Jev audit would send, and the line of the document it is
@@ -18,7 +18,7 @@ export interface Candidate {
  */
 export interface DocumentPlan { candidates: Candidate[]; findings: LocalFinding[] }
 /**
- * A calibrated verdict on one request. `score` and `cutOff` are decimal
+ * A purpose verdict on one request. `score` and `cutOff` are decimal
  * text with their exact digits. A band of "unsure" asserts no fault.
  */
 export interface Decision {
@@ -27,7 +27,7 @@ export interface Decision {
   score: string;
   cutOff: string;
   diagnosis?: "neither";
-  diagnosisGate?: { id: "purpose:diagnosis:neither"; score: string; cutOff: "0.83"; prerequisite: "purpose:fail" };
+  diagnosisGate?: { id: "purpose:diagnosis:neither"; score: string; cutOff: "0.93"; prerequisite: "purpose:fail" };
 }
 /**
  * Jev's answers by question, each number read exactly from the digits Jev
@@ -59,26 +59,27 @@ export function planDocument(text: string): DocumentPlan {
 }
 
 /**
- * The calibrated purpose verdict. It fails when 1 less the exact probability
- * of "both" is at least 0.87. Otherwise it stays unsure.
+ * Revision 13 fails only when the probability of "both" is exactly zero.
+ * Report the score as one minus that probability, as in the calibration.
  * A failed opening carries the diagnosis "neither" when that option
- * outscores "task_only" and "scope_only" and is at least 0.83.
+ * outscores "task_only" and "scope_only" and is at least 0.93.
  *
  * @param answers The four purpose probabilities returned by the client.
  * @throws A TypeError when the purpose answer or an option is absent.
  */
 export function classify(answers: ExactAnswers): Decision {
   const probabilities = answers.purpose as Record<string, Decimal>;
-  const score = subtract(ONE, probabilityOf(probabilities, "both"));
-  const decision: Decision = { rule: "opening-purpose", band: compare(score, parseDecimal("0.87")) >= 0 ? "fail" : "unsure", score: decimalText(score), cutOff: "0.87" };
+  const both = probabilityOf(probabilities, "both");
+  const score = subtract(ONE, both);
+  const decision: Decision = { rule: "opening-purpose", band: compare(both, ZERO) === 0 ? "fail" : "unsure", score: decimalText(score), cutOff: "1.00" };
   let best = "task_only";
   for (const option of ["task_only", "scope_only", "neither"]) {
     if (compare(probabilityOf(probabilities, option), probabilityOf(probabilities, best)) > 0) best = option;
   }
   const neither = probabilityOf(probabilities, "neither");
-  if (decision.band === "fail" && best === "neither" && compare(neither, parseDecimal("0.83")) >= 0) {
+  if (decision.band === "fail" && best === "neither" && compare(neither, parseDecimal("0.93")) >= 0) {
     decision.diagnosis = "neither";
-    decision.diagnosisGate = { id: "purpose:diagnosis:neither", score: decimalText(neither), cutOff: "0.83", prerequisite: "purpose:fail" };
+    decision.diagnosisGate = { id: "purpose:diagnosis:neither", score: decimalText(neither), cutOff: "0.93", prerequisite: "purpose:fail" };
   }
   return decision;
 }

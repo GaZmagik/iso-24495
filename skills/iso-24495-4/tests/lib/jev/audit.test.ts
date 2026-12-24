@@ -27,7 +27,7 @@ test("preview is offline; send alone is not consent; explicit terminal agreement
       client: { fetch: async (url, init) => {
         sent++;
         const body = JSON.parse(init.body);
-        return Response.json({ model: MODEL, answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, id === "purpose" ? { type: "choice", choice: "neither", confidence: 0.86, probabilities: { both: 0.1, task_only: 0.02, scope_only: 0.02, neither: 0.86 } } : { type: "noul", noul: 0.5 }])) });
+        return Response.json({ model: MODEL, answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, id === "purpose" ? { type: "choice", choice: "neither", confidence: 0.93, probabilities: { both: 0, task_only: 0.04, scope_only: 0.03, neither: 0.93 } } : { type: "noul", noul: 0.5 }])) });
       }, clock: { schedule: () => () => {} }, sleep: async () => {} },
       writeLog: record => {
         expect(record.paths).toEqual([file]);
@@ -48,13 +48,15 @@ test("preview is offline; send alone is not consent; explicit terminal agreement
     expect(report.jev.coverage[0].checks).toEqual({ purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } });
     expect(report.jev.results[0].state).toBeUndefined();
     expect(report.jev.results[0].stateHash).toBeDefined();
+    expect(report.jev).toMatchObject({ model: "jev-1.16.0", calibrated: true, evidenceModel: "jev-1.16.0" });
+    expect(report.jev.limitation).toContain("The calibration for jev-1.16.0 covers only opening purpose.");
     expect(report.jev.evidence).toEqual([
-      { id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 187, wrong: 2, bound: "0.9667172820800516" },
-      { id: "purpose:diagnosis:neither", cutOff: "0.83", dependencies: ["purpose:fail"], clusters: 60, wrong: 0, bound: "0.9512970866899024" },
+      { id: "purpose:fail", cutOff: "1.00", dependencies: [], clusters: 875, wrong: 13, bound: "0.9764823373061439", safeguard: { S: 772, W: 13, met: true } },
+      { id: "purpose:diagnosis:neither", cutOff: "0.93", dependencies: ["purpose:fail"], clusters: 681, wrong: 8, bound: "0.97890383372061", safeguard: { S: 636, W: 8, met: true } },
     ]);
-    expect(report.jev.results[0].diagnosisGate).toEqual({ id: "purpose:diagnosis:neither", score: "0.86", cutOff: "0.83", prerequisite: "purpose:fail" });
-    expect(output.join("\n")).toContain("| purpose:diagnosis:neither | 0.83 | purpose:fail | 60 | 0 | 0.9512970866899024 |");
-    expect(output.join("\n")).toContain("neither score 0.86, cut-off 0.83, prerequisite purpose:fail");
+    expect(report.jev.results[0].diagnosisGate).toEqual({ id: "purpose:diagnosis:neither", score: "0.93", cutOff: "0.93", prerequisite: "purpose:fail" });
+    expect(output.join("\n")).toContain("| purpose:diagnosis:neither | 0.93 | purpose:fail | 681 | 8 | 0.97890383372061 |");
+    expect(output.join("\n")).toContain("neither score 0.93, cut-off 0.93, prerequisite purpose:fail");
     const before = sent;
     dependencies.terminal.inputIsTTY = false;
     expect(await run("design", ["--send"])).toBe(2);
@@ -169,7 +171,7 @@ test("argument conflicts and local failures are classified without transmission"
     })).toThrow("Unreadable document.");
     expect(safeText("ab\u001b\u202ecd\n")).toBe("ab cd");
     expect(formatPlan(selectDocuments(directory, directory, "text"))).toContain("Selected");
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [] })).toContain("Jev gives a calibrated second opinion on opening purpose");
+    expect(formatFindings({ model: MODEL, calibrated: true, evidenceModel: "jev-1.16.0", complete: true, limitation: "test", evidence: [], results: [], coverage: [] })).toContain("The calibration for jev-1.16.0 covers only opening purpose.");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -393,7 +395,7 @@ test("the refusal covers any closed leading block the guard rejects, and nothing
     expect(refusalFor(TAB_BLOCK, "note.txt").refusal).toBeUndefined();
     expect(refusalFor(TAB_BLOCK, "note.txt").plan.candidates).toHaveLength(0);
 
-    expect(formatFindings({ complete: true, limitation: "test", evidence: [], results: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
+    expect(formatFindings({ model: MODEL, calibrated: true, evidenceModel: "jev-1.16.0", complete: true, limitation: "test", evidence: [], results: [], coverage: [], notSent: [{ file: `a${String.fromCharCode(27)}[2Jb.md`, reason: REFUSAL }] }))
       .toContain("Not sent: " + String.fromCharCode(96) + `a${String.fromCharCode(92)}u001b[2Jb.md` + String.fromCharCode(96) + `, because its ${REFUSAL}.`);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -495,8 +497,8 @@ test("a request whose first reply fails its checks and whose second passes compl
       terminal: { inputIsTTY: false, outputIsTTY: false, prompt: async () => "no" },
       client: { fetch: async (url, init) => {
         bodies.push(init.body);
-        const probabilities = bodies.length === 1 ? { both: 0.33, task_only: 0.33, scope_only: 0.33, neither: 0 } : { both: 0.1, task_only: 0.02, scope_only: 0.02, neither: 0.86 };
-        return Response.json({ model: MODEL, answers: { purpose: { type: "choice", choice: "neither", confidence: 0.86, probabilities }, reader: { type: "noul", noul: 0.5 } } });
+        const probabilities = bodies.length === 1 ? { both: 0.33, task_only: 0.33, scope_only: 0.33, neither: 0 } : { both: 0, task_only: 0.04, scope_only: 0.03, neither: 0.93 };
+        return Response.json({ model: MODEL, answers: { purpose: { type: "choice", choice: "neither", confidence: 0.93, probabilities }, reader: { type: "noul", noul: 0.5 } } });
       }, clock: { schedule: () => () => {} }, sleep: async () => {} },
       writeLog: () => {},
     };
@@ -529,9 +531,9 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   // The formatter is given a rule name and coverage the type does not admit,
   // to show that whatever reaches it still prints safely.
   const report: unknown = {
-    complete: true, limitation: "test", evidence: [],
+    model: MODEL, calibrated: true, evidenceModel: "jev-1.16.0", complete: true, limitation: "test", evidence: [],
     notSent: [{ file: name, reason: REFUSAL }],
-    results: [{ file: name, line: 2, id: "block-1", rule: "purpose", band: "fail", score: "0.9", cutOff: "0.87", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
+    results: [{ file: name, line: 2, id: "block-1", rule: "purpose", band: "fail", score: "1", cutOff: "1.00", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
     coverage: [{ file: name, checks: { purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } } }],
   };
   const findings = formatFindings(report as JevReport);
@@ -540,7 +542,7 @@ test("every line of the Jev audit that names a file prints it as a path", async 
   // A detail is quoted wording, so its two spaces still become one.
   const local = formatLocal([{ file: name, line: 1, rule: "missing-title", detail: "No  title." }]);
   expect(local).toContain(`| ${cell} | 1 | missing-title | No title. |`);
-  expect(findings).toContain(`| ${cell} | 2 | block-1 | purpose | fail | 0.9 | 0.87 | Unclear. Excerpt: Words. |`);
+  expect(findings).toContain(`| ${cell} | 2 | block-1 | purpose | fail | 1 | 1.00 | Unclear. Excerpt: Words. |`);
   expect(findings).toContain(`| ${cell} | purpose | 1 | 1 | 0 | 0 |`);
 
   const empty = { candidates: [], findings: [] };
@@ -611,10 +613,20 @@ test("the preview says, after its totals, that a request may be sent up to six t
   ]);
 });
 
-test("the disclosure version names the text that says a request may be sent again and charged again", () => {
-  expect(DISCLOSURE_VERSION).toBe("0.8.0-r4");
+test("the preview distinguishes the current model, revision 13 bounds and dated prices", () => {
   const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
-  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model ${MODEL}, disclosure 0.8.0-r4.`);
+  const preview = formatPlan(selection);
+  expect(preview).toContain("The calibration for jev-1.16.0 covers only opening purpose.");
+  expect(preview).toContain("Revision 12 failed. Its results informed the new cut-offs. Revision 13 confirmed them once on 2,000 fresh openings.");
+  expect(preview).toContain("$0.021 per million input tokens through 31 December 2026 UTC");
+  expect(preview).toContain("$0.042 per million from 1 January 2027 UTC");
+  expect(preview).toContain("Output tokens are free.");
+});
+
+test("the disclosure version names the text that says a request may be sent again and charged again", () => {
+  expect(DISCLOSURE_VERSION).toBe("0.8.0-r6");
+  const selection: Selection = { documents: [], mechanical: { configHash: "c", files: {}, totals: {} }, skipped: [], paths: [], declared: startDeclared() };
+  expect(formatPlan(selection).split("\n")[0]).toBe(`Transmission preview: TypeSafe, model jev-1.16.0, disclosure 0.8.0-r6.`);
 });
 
 // The preview said the send log held the digest, the paths and the time, and left out
@@ -676,7 +688,7 @@ const CAUSES: FailureCause[] = [
     throw new Error(`${CANARY} ${FAKE_KEY}`);
   } },
   { name: "an invalid answer six times", words: "Jev did not give a valid answer after six attempts.", fetch: async () => Response.json({ model: MODEL, note: CANARY, answers: { purpose: INVALID_PURPOSE, reader: { type: "noul", noul: 0.5 } } }) },
-  { name: "a reply naming another model", words: "Jev returned a wrong or missing model. Expected jev-1.13.0.", fetch: async () => Response.json({ model: CANARY, answers: {} }) },
+  { name: "a reply naming another model", words: "Jev returned a wrong or missing model. Expected jev-1.16.0.", fetch: async () => Response.json({ model: CANARY, answers: {} }) },
   { name: "a reply that is not JSON", words: "Jev returned malformed JSON.", fetch: async () => new Response(`${CANARY} is not JSON`) },
   { name: "a cancelled send", words: "Jev execution was cancelled.", fetch: async () => new Response(CANARY), cancelled: true },
   // The wait between attempts sits outside the client's own catch, so its error reaches the audit as it was thrown.
@@ -1570,7 +1582,7 @@ test("offline Markdown checks keep their findings when the Jev catalogue cannot 
   }
 });
 
-test("the purpose preview and transport share the calibrated opening alone", async () => {
+test("the purpose preview and transport share the same opening alone", async () => {
   const directory = mkdtempSync(join(tmpdir(), "jev-purpose-"));
   try {
     const file = join(directory, "doc.md");
@@ -1598,7 +1610,7 @@ test("the purpose preview and transport share the calibrated opening alone", asy
     expect(await run("design", ["--send", "--yes"])).toBe(0);
     expect(bodies).toHaveLength(1);
     const body = JSON.parse(bodies[0] ?? "");
-    expect(body.model).toBe(MODEL);
+    expect(body.model).toBe("jev-1.16.0");
     expect(body.state).toEqual({ opening: titleAndOpening });
     expect(Object.keys(body.questions)).toEqual(["purpose", "reader"]);
     expect(bodies[0]).toBe(JSON.stringify(buildRequest("opening", { opening: titleAndOpening })));
@@ -1607,7 +1619,7 @@ test("the purpose preview and transport share the calibrated opening alone", asy
     dependencies.client.fetch = async () => Response.json({
       model: MODEL,
       answers: {
-        purpose: { type: "choice", choice: "task_only", confidence: 0.9, probabilities: { both: 0.02, task_only: 0.9, scope_only: 0.04, neither: 0.04 } },
+        purpose: { type: "choice", choice: "task_only", confidence: 0.92, probabilities: { both: 0, task_only: 0.92, scope_only: 0.04, neither: 0.04 } },
         reader: { type: "noul", noul: 0.5 },
       },
     });
@@ -1709,15 +1721,15 @@ describe("report tables end before the text that follows them", () => {
   test("the Jev results print their three tables apart, and apart from the preview before them", () => {
     const report: JevReport = {
       complete: true, limitation: "test",
-      evidence: [{ id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 187, wrong: 2, bound: "0.96" }],
-      results: [{ file: "doc.md", line: 1, id: "1:opening", rule: "purpose", band: "fail", score: "0.9", cutOff: "0.87", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
+      evidence: [{ id: "purpose:fail", cutOff: "1.00", dependencies: [], clusters: 875, wrong: 13, bound: "0.9764823373061439", safeguard: { S: 772, W: 13, met: true } }],
+      results: [{ file: "doc.md", line: 1, id: "1:opening", rule: "purpose", band: "fail", score: "1", cutOff: "1.00", detail: "Unclear.", excerpt: "Words.", stateHash: "h" }],
       coverage: [{ file: "doc.md", eligibleOpenings: 1, checks: { purpose: { assessed: 1, fail: 1, unsure: 0, skipped: 0 } } }],
     } as unknown as JevReport;
     const findings = formatFindings(report);
     expect(tableRunOns(findings)).toEqual([]);
     expect(renderedTables(findings)).toEqual({ tables: 3, delimiters: 3, rows: 6, pipeLines: 6 });
     // A send prints the results straight after the preview, which ends on a table.
-    const afterPreview = `| Gate | Cut-off |\n|------|---------|\n| purpose:fail | 0.87 |\n${findings}`;
+    const afterPreview = `| Gate | Cut-off |\n|------|---------|\n| purpose:fail | 1.00 |\n${findings}`;
     expect(tableRunOns(afterPreview)).toEqual([]);
     expect(renderedTables(afterPreview)).toEqual({ tables: 4, delimiters: 4, rows: 8, pipeLines: 8 });
   });

@@ -160,7 +160,7 @@ export function readAnswers(text: string, questions: RequestBody["questions"]): 
   } catch {
     throw new JevError("Jev returned malformed JSON.");
   }
-  if (payload?.model !== MODEL) throw new JevError("Jev returned a wrong or missing model. Expected jev-1.13.0.");
+  if (payload?.model !== MODEL) throw new JevError(`Jev returned a wrong or missing model. Expected ${MODEL}.`);
   const answers: ExactAnswers = {};
   for (const [id, question] of Object.entries(questions)) {
     const answer = payload.answers?.[id];
