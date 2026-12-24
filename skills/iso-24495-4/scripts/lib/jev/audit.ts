@@ -9,7 +9,7 @@ import { frontMatterRange, toLines } from "../parse.ts";
 import { blocksInDoubt, SET_ASIDE_REASON, setAsideWarning } from "../block-doubt.ts";
 import { formatLocal, type FileFinding } from "../design-checks.ts";
 import type { Findings } from "../types.ts";
-import { EVIDENCE_MODEL, MODEL, openingCalibration, sha256, type GateEvidence, type RequestBody } from "./catalogue.ts";
+import { MODEL, openingCalibration, sha256, type GateEvidence, type RequestBody } from "./catalogue.ts";
 import { createAsk, JevError, MAX_IN_FLIGHT, type Ask, type ClientOptions } from "./client.ts";
 import { classify, planDocument, type Candidate, type Decision, type DocumentPlan } from "./engine.ts";
 import { controllingTerminal, type Terminal } from "./terminal.ts";
@@ -19,12 +19,21 @@ import { safeCell, safePath, safePathCell, safePathCode, safeText, skippedEntryW
  * The version of the disclosure a preview shows before agreement. The send
  * log records it with each send.
  */
-export const DISCLOSURE_VERSION = "0.8.0-r5";
+export const DISCLOSURE_VERSION = "0.8.0-r6";
 /**
  * What a Jev result does not show. Every preview and every report prints
  * it.
  */
-export const LIMITATION = `${MODEL} has not been calibrated for opening purpose. The cut-offs are provisional. The reader answer is discarded. The bounds below apply only to ${EVIDENCE_MODEL} (results-r11). They are one-sided 95% lower bounds on agreement for cluster representatives, assuming independent clusters. They give no probability of success for a document.`;
+export const LIMITATION = [
+  `The calibration for ${MODEL} covers only opening purpose. The audit discards the reader answer.`,
+  'The failure score is one minus the probability of "both". Only an exact zero probability of "both" triggers a failure.',
+  'Within failures, "neither" must win outright with a probability of at least 0.93.',
+  "Revision 12 failed. Its results informed the new cut-offs. Revision 13 confirmed them once on 2,000 fresh openings.",
+  "Both decisions also passed when only unique openings counted towards correct answers and all errors counted.",
+  "The sample used GitHub licence labels without a content screen. Three model families supplied labels and the owner labelled five items.",
+  "Model behaviour may change. The table gives one-sided 95% lower bounds on agreement, assuming independent clusters.",
+  "They give no probability of success for a document.",
+].join(" ");
 /**
  * One line of the local send log, written after a send. It holds the
  * disclosure version, a digest of the payloads sent, the selected paths, the
@@ -68,7 +77,7 @@ interface Arguments { target: string; projectDir: string; send: boolean; yes: bo
 interface Counts { assessed: number; fail: number; unsure: number; skipped: number }
 
 /**
- * One provisional purpose decision, with the document and title line it is about.
+ * One purpose decision, with the document and title line it is about.
  * `excerpt` is the start of the opening text, made safe to print.
  */
 export interface Judgement extends Decision { file: string; line: number; id: string; excerpt: string; stateHash: string; state?: Record<string, string | number>; detail: string }
@@ -445,7 +454,7 @@ export function formatFindings(report: JevReport): string {
   // A blank line after each table keeps the text below it out of that table.
   // The leading blank keeps this heading clear of whatever ends the preview
   // printed before.
-  const lines = ["", "Jev checks pending recalibration", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
+  const lines = ["", "Jev opening purpose", `Execution: ${report.complete ? "complete" : "incomplete"}.`,
     ...(report.failure === undefined ? [] : [`Failure: ${safeText(report.failure)}`]),
     ...(report.notSent ?? []).map(document => `Not sent: ${safePathCode(document.file)}, because its ${safeText(document.reason)}.`), LIMITATION,
     ...formatEvidence(report.evidence),
@@ -487,8 +496,8 @@ function writeAuditLog(record: AuditLog, path: string): void {
 function emptyReport(selection: Selection, evidence: GateEvidence[]): JevReport {
   return {
     model: MODEL,
-    calibrated: false,
-    evidenceModel: EVIDENCE_MODEL,
+    calibrated: true,
+    evidenceModel: MODEL,
     complete: false,
     limitation: LIMITATION,
     evidence,

@@ -20,22 +20,18 @@ export interface RequestBody { model: string; state: Record<string, string | num
  * The recorded evidence for one calibrated gate: its cut-off, and the lower
  * bound on agreement measured over `clusters` clusters with `wrong`
  * disagreements. The figures are decimal text, which keeps their exact
- * digits.
+ * digits. The safeguard counts correct decisions on unique openings in S
+ * and all errors in W.
  */
-export interface GateEvidence { id: string; cutOff: string; dependencies: string[]; clusters: number; wrong: number; bound: string }
-/**
- * Every new request and reply must name this model. The r11 templates
- * supply only the questions. Their original model stays in the record.
- */
+export interface GateEvidence { id: string; cutOff: string; dependencies: string[]; clusters: number; wrong: number; bound: string; safeguard: { S: number; W: number; met: boolean } }
+/** The model used for both revision 13 and every new request and reply. */
 export const MODEL = "jev-1.16.0";
-/** The model that produced the bounds in results-r11.json. */
-export const EVIDENCE_MODEL = "jev-1.13.0";
 /**
  * The SHA-256 digest of the reviewed calibration catalogue.
  * `validateCalibration` refuses a catalogue that does not match it.
  */
-export const CATALOGUE_DIGEST = "264f2270f881d99751ef13085f70da7f8a8917caa63abb859b38a7582674d538";
-const TEMPLATE_DIGESTS = { opening: "ecf372a1dafdb7a00c97ddb823e4f5e4a6ed06ddd8ba7cea51542f7c984b0399", block: "c25950fd65014487a54c35050da0e60d6fc0b3307d3f6664b44207e74b3872bf" };
+export const CATALOGUE_DIGEST = "9fdc913225052f7586bd42d364444f0fdd41a6e33aba0108aa39a7c84908dce0";
+const TEMPLATE_DIGESTS = { opening: "c2cf04f1eae0c417b32d965d1622564347eaf214a6d1becf5252efe8679e7a24", block: "c25950fd65014487a54c35050da0e60d6fc0b3307d3f6664b44207e74b3872bf" };
 
 /**
  * The request body for one opening or one block: the pinned model, a copy of
@@ -58,7 +54,7 @@ export function buildRequest(kind: RequestKind, state: Record<string, string | n
 /**
  * Return the recorded gate evidence from the integrity-checked catalogue.
  *
- * @returns One entry for each gate in `results-r11.json`, read from disk on
+ * @returns One entry for each gate in `results-r13.json`, read from disk on
  *     every call.
  * @throws An error when the reviewed files cannot be read or their digests differ.
  */
@@ -94,7 +90,7 @@ export function validateCalibration(read: (path: string) => Buffer = readFileSyn
 }
 
 function readReviewedCalibration(read: (path: string) => Buffer): { catalogue: Buffer; opening: Buffer } {
-  const catalogue = read(join(import.meta.dir, "results-r11.json"));
+  const catalogue = read(join(import.meta.dir, "results-r13.json"));
   if (sha256(catalogue) !== CATALOGUE_DIGEST) throw new Error("Calibration integrity failed: catalogue bytes changed.");
   const opening = readTemplate("opening", read);
   readTemplate("block", read);

@@ -371,7 +371,7 @@ const GUIDE = "# Guide\n\nThis guide helps you fix the pump.\n\nRed text marks t
 const REFUSED = "---\nversion: 1.0\napi_key:\tPRIVATE_SENTINEL\n\n---\n# Tab guide\n\nTab instructions.";
 
 /** Jev's answer to the purpose question: neither the task nor the scope is named. */
-const NEITHER = { type: "choice", choice: "neither", confidence: 0.9, probabilities: { both: 0.02, task_only: 0.04, scope_only: 0.04, neither: 0.9 } };
+const NEITHER = { type: "choice", choice: "neither", confidence: 0.93, probabilities: { both: 0, task_only: 0.04, scope_only: 0.03, neither: 0.93 } };
 
 /** Jev's answer to the purpose question: both are named, with little confidence. */
 const BOTH = { type: "choice", choice: "both", confidence: 0.8, probabilities: { both: 0.8, task_only: 0.1, scope_only: 0.05, neither: 0.05 } };
@@ -379,7 +379,7 @@ const BOTH = { type: "choice", choice: "both", confidence: 0.8, probabilities: {
 /**
  * A digest of the purpose-only disclosure for `GUIDE` with `doc.md` as its selected path.
  */
-const PURPOSE_PLAN_DIGEST = "6da078873aa6a1bbfa3e3d7302b5d26d89fd5e841db31f11435e1aff9fd6ac96";
+const PURPOSE_PLAN_DIGEST = "abbb416f4d57b253653843313186d15ef55516b11e128dd1ce8592fc4b1cc1b4";
 
 /** The reading a run prints, from its second line. The other three lines are the same for every run. */
 function printedReading(line2: string): string {
@@ -508,7 +508,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await textAudit([join(directory, "doc.md"), "--project-dir", directory, "--jev", "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("\nJev checks pending recalibration");
+      expect(sent.out.at(-1)).toStartWith("\nJev opening purpose");
       expect(bodies).toHaveLength(1);
     });
   });
@@ -525,7 +525,7 @@ describe("both audits print the reading after the mechanical findings", () => {
       const sent = await designAudit([join(directory, "doc.md"), "--project-dir", directory, "--send", "--yes"], stubbed(NEITHER, bodies, []));
       expect(sent.exit).toBe(0);
       expect(sent.out[1]).toBe(printedReading(SEND_LINE_2));
-      expect(sent.out.at(-1)).toStartWith("\nJev checks pending recalibration");
+      expect(sent.out.at(-1)).toStartWith("\nJev opening purpose");
     });
   });
 
@@ -918,12 +918,12 @@ describe("the reading changes nothing that is sent or disclosed", () => {
       expect(bodies).toHaveLength(1);
       const opening = buildRequest("opening", { opening: GUIDE.trim() });
       expect(bodies).toEqual([JSON.stringify(opening)]);
-      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r5", digest(JSON.stringify([opening])), true]]);
+      expect(logs.map(record => [record.disclosureVersion, record.digest, record.complete])).toEqual([["0.8.0-r6", digest(JSON.stringify([opening])), true]]);
     });
   });
 
   test("the purpose-only disclosure has its own version and pinned wording", async () => {
-    expect(DISCLOSURE_VERSION).toBe("0.8.0-r5");
+    expect(DISCLOSURE_VERSION).toBe("0.8.0-r6");
     await inDirectory({ "doc.md": GUIDE }, async directory => {
       const selection = selectDocuments(join(directory, "doc.md"), directory);
       selection.paths = ["doc.md"];

@@ -88,24 +88,28 @@ describe("Jev engine", () => {
   test("classifies exact boundaries without rounding or normalisation", () => {
     const probability = parseDecimal;
     const purpose = purposeClassifier(probability);
-    expect(purpose("0.13", "0.02", "0.02", "0.83")).toMatchObject({ band: "fail", diagnosis: "neither", score: "0.87", cutOff: "0.87" });
-    // P(neither) is 0.83 and the likeliest of the other three, so only the fail prerequisite withholds the diagnosis.
-    const unsure = purpose("0.13000000000000001", "0.02", "0.02", "0.83");
+    expect(purpose("0.00", "0.04", "0.03", "0.93")).toMatchObject({ band: "fail", diagnosis: "neither", score: "1", cutOff: "1.00" });
+    const unsure = purpose("0.01", "0.03", "0.03", "0.93");
     expect(unsure.band).toBe("unsure");
     expect(unsure.diagnosis).toBeUndefined();
     expect(unsure.diagnosisGate).toBeUndefined();
-    expect(purpose("0.12", "0.83", "0.02", "0.83").diagnosis).toBeUndefined();
-    expect(purpose("0.12", "0.01", "0.84", "0.83").diagnosis).toBeUndefined();
-    expect(purpose("0.12", "0.02", "0.04", "0.82").diagnosis).toBeUndefined();
+    const below = purpose("0.00", "0.04", "0.04", "0.92");
+    expect(below.band).toBe("fail");
+    expect(below.diagnosis).toBeUndefined();
+    expect(purpose("0", "0.50", "0", "0.50").diagnosis).toBeUndefined();
+    // Synthetic totals isolate the winner rule from the cut-off. The client rejects such totals.
+    expect(purpose("0", "0.93", "0", "0.93").diagnosis).toBeUndefined();
+    expect(purpose("0", "0", "0.93", "0.93").diagnosis).toBeUndefined();
+    expect(purpose("0", "0", "0.94", "0.93").diagnosis).toBeUndefined();
     expect(planDocument("Plain text.").findings[0]?.rule).toBe("opening-title");
     expect(planDocument("# Title\n\n---\n").candidates).toHaveLength(1);
   });
-  // engine.ts writes each cut-off as a literal, and results-r11.json records the
+  // engine.ts writes each cut-off as a literal, and results-r13.json records the
   // calibrated one. The catalogue's digest stops the file changing alone; this
   // stops the engine's copy drifting from it.
   test("each gate acts at exactly the catalogue's cut-off and not at the next smaller decimal", () => {
     const gates = new Map(calibrationEvidence().map(gate => [gate.id, gate]));
-    expect([...gates.keys()]).toEqual(["colour_only:pass", "purpose:fail", "purpose:diagnosis:neither"]);
+    expect([...gates.keys()]).toEqual(["purpose:fail", "purpose:diagnosis:neither"]);
     const step = parseDecimal("0.00000000000000001");
     const fail = gates.get("purpose:fail")?.cutOff ?? "";
     const atFail = classify({ purpose: openingAnswer(subtract(ONE, parseDecimal(fail)), parseDecimal("0")) });

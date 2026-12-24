@@ -290,7 +290,12 @@ describe("transport controls", () => {
       return valid();
     }, clock: idle, sleep: noWait })(OPENING);
     expect(sends).toBe(1);
-    for (const [text, message] of [["not json", "Jev returned malformed JSON."], [JSON.stringify({ ...VALID, model: "jev-latest" }), "Jev returned a wrong or missing model. Expected jev-1.16.0."]]) {
+    const mismatch = "Jev returned a wrong or missing model. Expected jev-1.16.0.";
+    for (const [text, message] of [
+      ["not json", "Jev returned malformed JSON."],
+      [JSON.stringify({ ...VALID, model: "jev-latest" }), mismatch],
+      [JSON.stringify({ ...VALID, model: "jev-1.13.0" }), mismatch],
+    ]) {
       let calls = 0;
       await expect(createAsk("key", { fetch: async () => {
         calls++;

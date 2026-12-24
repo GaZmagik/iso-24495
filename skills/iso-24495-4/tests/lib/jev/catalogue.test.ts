@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildRequest, sha256, validateCalibration } from "../../../scripts/lib/jev/catalogue.ts";
+import { buildRequest, openingCalibration, sha256, validateCalibration } from "../../../scripts/lib/jev/catalogue.ts";
 
 /**
  * The environment variable that names the folder holding `requests.json` and
@@ -11,26 +11,45 @@ import { buildRequest, sha256, validateCalibration } from "../../../scripts/lib/
  */
 const CALIBRATION_VARIABLE = "ISO_24495_CALIBRATION_FIXTURES";
 
-test("current requests keep the r11 questions but use the new model", () => {
-  const root = join(import.meta.dir, "../../../scripts/lib/jev");
-  const provenance = JSON.parse(readFileSync(join(root, "results-r11.json"), "utf8"));
-  expect(provenance.model).toBe("jev-1.13.0");
-  const bytes = readFileSync(join(root, "templates/opening-A.json"));
-  expect(sha256(bytes)).toBe(provenance.hashes.opening);
-  const template = JSON.parse(bytes.toString("utf8"));
-  expect(template.model).toBe(provenance.model);
-  const state = { opening: "# Title" };
-  expect(buildRequest("opening", state)).toEqual({ model: "jev-1.16.0", state, questions: template.questions });
+const root = join(import.meta.dir, "../../../scripts/lib/jev");
+
+test("both request paths reproduce the revision 13 arm A bytes", () => {
+  // Hash the scorer request with an empty input so the pin contains no sample text.
+  const expected = "84e12fb6b86e9c15638289bcd38cbcaff7ffeb9d4dc799fb2a0c05f8650abc3d";
+  const state = { opening: "" };
+  const request = buildRequest("opening", state);
+  expect(request.model).toBe("jev-1.16.0");
+  expect(sha256(JSON.stringify(request))).toBe(expected);
+  const { questions } = openingCalibration();
+  expect(sha256(JSON.stringify({ model: request.model, state, questions }))).toBe(expected);
+  const template = readFileSync(join(root, "templates/opening-A.json"), "utf8");
+  expect(JSON.parse(template).model).toBe(request.model);
+  const historical = readFileSync(join(root, "results-r11.json"));
+  expect(sha256(historical)).toBe("264f2270f881d99751ef13085f70da7f8a8917caa63abb859b38a7582674d538");
+  expect(sha256(template.replace(request.model, "jev-1.13.0"))).toBe(JSON.parse(historical.toString("utf8")).hashes.opening);
 });
 
-test("the three-gate catalogue and both templates are pinned", () => {
+test("the failed first test stays separate from the fresh confirmation", () => {
+  const first = JSON.parse(readFileSync(join(root, "results-r12.json"), "utf8"));
+  expect(first).toMatchObject({ model: "jev-1.16.0", sampleSize: 3000, requiredBound: "0.95", eligibleForRelease: false });
+  expect(first.gates).toEqual([
+    { id: "purpose:fail", cutOff: "0.87", dependencies: [], clusters: 2044, wrong: 97, bound: "0.9440673428709935", safeguard: { S: 1648, W: 97, met: false } },
+    { id: "purpose:diagnosis:neither", cutOff: "0.83", dependencies: ["purpose:fail"], clusters: 1487, wrong: 91, bound: "0.9275813529941926", safeguard: { S: 1140, W: 91, met: false } },
+  ]);
+  const fresh = JSON.parse(readFileSync(join(root, "results-r13.json"), "utf8"));
+  expect(fresh).toMatchObject({ model: "jev-1.16.0", sampleSize: 2000, requiredBound: "0.95", eligibleForRelease: true, tag: "jev116-r13-result-pass" });
+  expect(fresh.hashes.opening).toBe(sha256(readFileSync(join(root, "templates/opening-A.json"))));
+  expect(openingCalibration().evidence).toEqual(fresh.gates);
+});
+
+test("the revision 13 catalogue and both templates are pinned", () => {
   validateCalibration();
   const provenance = JSON.parse(readFileSync(join(import.meta.dir, "../../../scripts/lib/jev/results-r11.json"), "utf8"));
   for (const name of ["lock", "bounds"]) {
     expect(sha256(readFileSync(join(import.meta.dir, "../../fixtures/jev", `${name}.json`)))).toBe(provenance.hashes[name]);
   }
   expect(buildRequest("opening", { opening: "Title" }).questions.purpose?.type).toBe("choice");
-  expect(() => validateCalibration(path => path.endsWith("results-r11.json") ? Buffer.from("{}") : readFileSync(path))).toThrow("catalogue");
+  expect(() => validateCalibration(path => path.endsWith("results-r13.json") ? Buffer.from("{}") : readFileSync(path))).toThrow("catalogue");
   expect(() => validateCalibration(path => path.endsWith("opening-A.json") ? Buffer.from("{}") : readFileSync(path))).toThrow("template");
   expect(() => validateCalibration(path => path.endsWith("block-A.json") ? Buffer.from("{}") : readFileSync(path))).toThrow("template");
   expect(sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
