@@ -114,7 +114,7 @@ Do not rewrite prose, change tone, or remove content. Those changes belong to Pa
 
 ## Audit proxy notes
 
-The text audit adds eight local Markdown layout rules; they are recognition proxies rather than claims of ISO conformance.
+The text audit uses eight local Markdown layout rules. These checks cannot establish ISO conformance.
 Its six-section trigger counts root H2 headings, including Contents, and ignores H3 headings and headings inside lists or quotations.
 Contents may cover part of the document in a different order, using lists, paragraphs, tables or resolved reference links.
 Wording mismatches are checked only at six sections, against resolved H2 targets.
@@ -142,7 +142,12 @@ The advisory asks readers' needs rather than requiring authors to add metadata.
 Bullet depth counts unordered ancestry alone, including task items; ordered and quote containers add no depth.
 An Overview or Summary heading may use any level outside lists or quotations, but must precede the first content H2.
 The need for a conclusion before detail is not detected mechanically, and no approved Jev gate supplies that judgement.
-These recognition choices remain unmeasured on a corpus, and raw HTML structure is unsupported.
+
+The `uncited-numbering` rule asks whether readers need numbers on neighbouring headings when it finds no reference by number.
+Check any declared heading facts before acting on the result.
+
+The project ran `empty-signpost`, `adjacent-alerts`, `bullet-paragraphs` and `uncited-numbering` on 822 third-party Markdown files.
+The other four have no corpus measurements. Raw HTML structure is unsupported.
 
 Read the [text audit recognition contract](../iso-24495-text-audit/SKILL.md#markdown-layout-recognition) and [Jev opening purpose rules and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) when interpreting findings.
 

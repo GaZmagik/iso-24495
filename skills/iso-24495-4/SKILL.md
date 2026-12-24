@@ -41,6 +41,7 @@ Run the four steps in order. Each feeds the next.
    - Score with `bun scripts/score-maturity-cli.ts answers.json --json maturity.json`. Scoring is deterministic so levels cannot drift between sessions.
 4. **Generate the gap report:**
    - Run `bun scripts/generate-report-cli.ts findings.json evidence.json maturity.json --state <dir>/state.json --out gap-report.md`.
+   - Use separate files for `--state` and `--out`. On Windows, two names for a new file, such as `report` and `report::$DATA`, can let the report overwrite the audit history. See [issue #51](https://github.com/GaZmagik/iso-24495/issues/51).
    - State is append-only; successive audits produce a trend table that proves or disproves progress. Store `state.json` in the organisation's repository, not in the skill directory (installed skills may be read-only).
 
 ## Quantitative Rules & Hard Constraints

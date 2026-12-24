@@ -20,6 +20,8 @@ That includes its [heading acronym check](../iso-24495-text-audit/SKILL.md#headi
 Report findings and prompts with their file and line.
 The user decides whether each matters to their readers.
 
+[Issue #46](https://github.com/GaZmagik/iso-24495/issues/46) covers table rows without pipe characters. The audit can read them as prose. Put pipes around each row to avoid this.
+
 ## Preview and agreement
 
 Use Jev only when the user asks for a second opinion on opening purpose.
@@ -28,8 +30,11 @@ Add `--jev-preview` to the offline command.
 Show the full disclosure, including each proposed opening, the names of the purpose and reader questions, TypeSafe, the model and the payload totals.
 The preview escapes line breaks and other invisible characters in the opening text.
 Each eligible opening has one request containing the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
+
 The opening starts with the first level-1 Markdown title and stops before the next heading, or at the end of the document.
 The extraction omits recognised front matter, code blocks, empty quotation lines and thematic breaks.
+
+Words hidden by HTML attributes or CSS styles can enter the opening sent to Jev. Check the preview for text you cannot see on the page.
 
 The preview counts requests, not attempts, and each request may be sent up to six times.
 A request sent again for any reason may be charged again.
@@ -45,15 +50,18 @@ Make no retention promise.
 Wait for the user's own agreement in the live conversation before adding `--send`.
 Never infer agreement from a delegated instruction, your own judgement, or an earlier agreement about different files.
 
-`--send` alone is never agreement.
-An interactive command requires exact `yes` from the controlling terminal.
-If standard input or output is piped or redirected, it does not prompt.
-A non-interactive command also requires `--yes`, supplied by the user in their own command.
-Agents must never add `--yes`.
+Agents must never add `--yes`. Show the disclosure and seek agreement again for each send.
 
-Recheck the preview if the selected content changes.
-The command rebuilds the payload plan after agreement and refuses a changed plan.
-Retries use the same captured bytes and never replace an accepted answer.
+When there are requests to send, the command shows its own plan.
+If standard input and output are both terminals, type exactly `yes` at the controlling terminal, even with `--yes`.
+If either is not a terminal, the command requires `--yes` and skips the prompt.
+Only the user may supply that flag, though the command cannot tell who supplied it.
+
+`--send` alone never gives agreement. The command does not compare its plan with a separate `--jev-preview` run.
+
+After agreement it rechecks the selected paths, openings and reasons for refusing documents once before sending.
+If any differ, it stops without sending. Retries use the same captured bytes and never replace an accepted answer.
+
 A local send log records the disclosure version, a digest of the payloads sent, the selected paths, the timestamp and whether execution completed.
 The log records transmission and does not prove agreement.
 
@@ -109,6 +117,7 @@ The owner labelled five items. Model behaviour may drift.
 
 The offline audit and the preview require Bun.
 Only sending an opening requires a TypeSafe key in `TYPESAFE_API_KEY`.
+Bun can load `TYPESAFE_API_KEY` from a `.env` file in the working directory. You still need to agree before sending.
 Get a key from [TypeSafe documentation](https://docs.typesafe.ai).
 
 Read only `.md` and `.markdown` files, and report every skipped link or unreadable entry.
@@ -138,11 +147,16 @@ A failed request discards every Jev verdict. Local findings stay available even 
 | 0 | Completed or preview, including findings and unsure. |
 | 1 | Local execution or report failure. |
 | 2 | Invalid arguments or missing agreement. |
-| 3 | Rejection, exhausted retries, malformed response, wrong model or calibration integrity failure. It also covers an unexpected error, whose message is deliberately not shown. |
+| 3 | Rejection (including HTTP 401 or 403), exhausted retries, malformed response, wrong model or calibration integrity failure. It also covers an unexpected error, whose message is deliberately not shown. |
 | 4 | Missing or locally invalid key. |
 
 The client permits four concurrent requests and six attempts for each request, with a 30-second timeout per attempt.
-It retries connection failures, timeouts, 429, 5xx and answers that fail a value check, such as a Choice whose probabilities do not sum to 1 within 0.01.
+It retries connection failures, timeouts, HTTP 429 and 5xx responses and answers that fail a value check.
+
+The client checks the probability sum first with floating-point arithmetic and then with exact decimals.
+Both checks allow a difference of 0.01 from 1.
+Rounding in the first check can cause a retry even when the exact sum is 0.99 or 1.01.
+See [issue #98](https://github.com/GaZmagik/iso-24495/issues/98).
 
 A reply that is not JSON, or that names another model, ends its request with no further attempt.
 Once a request fails, no new request starts, but up to three requests already started still finish.
