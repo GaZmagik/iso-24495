@@ -4,8 +4,9 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 
 ## [0.8.0] - Unreleased (date to be set at release)
 
-- **Jev model change.** Both audits now pin `jev-1.16.0`. The opening purpose cut-offs remain provisional until recalibration passes.
-- **Historical evidence.** Previews and reports identify the bounds as `jev-1.13.0` results. The preview gives the [published rates](https://docs.typesafe.ai/models) and their dates.
+- **Optional opening purpose check.** Both audits stay offline by default. They accept only `jev-1.16.0` for the optional check. The preview gives the [published rates](https://docs.typesafe.ai/models) and their dates.
+- **New cut-offs.** A failure requires `P(both) = 0.00`. Within failures, "neither" must win outright with `P(neither) >= 0.93`. The audit compares exact decimals.
+- **Calibration results.** The original cut-offs failed on 3,000 openings in revision 12. We used those results to choose new cut-offs before drawing 2,000 fresh openings. Both decisions passed once in revision 13, including the check for repeated openings.
 
 ### Added
 
@@ -14,8 +15,8 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 - **Scoped edition metadata advisory.** Only titled documents are checked; declared front-matter edition fields qualify at the top level or directly under `metadata`. Files named `readme`, `contributing`, `security` or `pull_request_template` are exempt in any folder, regardless of case or extension. Text audited with `--no-front-matter` is also exempt. The finding asks whether readers need edition metadata rather than requiring it.
 - **Declared front-matter edition fields.** Parse front matter once and resolve aliases. A non-empty trimmed string, finite number or date counts, including `version: banana`. This checks declarations without format validation because YAML can change number spelling. Visible opening fields retain their format checks.
 - **Opt-in Jev second opinion.** With agreement, either audit can send the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
-- **Pinned calibration contract.** On `jev-1.13.0`, arm A templates and exact decimal validation reproduce `results-r11` at commit `7359447c25e8030b3ecebe6bbdec2d0707a598ee`. Tests check the manifest requests and corpus extraction states against it only when the calibration documents are supplied.
-- **Two active purpose gates.** Purpose failure and its neither diagnosis carry the recorded cluster evidence. The reader question remains in the original request. The client validates the answer and discards it.
+- **Calibration records.** The plugin keeps the historical `jev-1.13.0` record and the failed first test on `jev-1.16.0`. Previews and reports use [revision 13](skills/iso-24495-design-audit/SKILL.md#checks-and-calibration). Tests check the arm A request against the scorer.
+- **Purpose only.** The request includes the four-option purpose question and the reader question. The client validates the reader answer and discards it. No other Jev check has a result for this model.
 - **Disclosure before agreement.** The preview names the service, the model, each file and its requests, and shows each opening's exact text. It states what is sent, the five largest payload sizes, privacy terms and possible charges. Each request may be sent up to six times, and each attempt may be charged. Interactive sending requires exact yes from the controlling terminal.
 - **What the preview escapes.** Opening text escapes control and format characters, spaces other than the plain space, and characters Unicode marks as default ignorable. A symbol drawn blank, such as the braille blank U+2800, or a private use character is shown as it is. An unassigned code point is escaped only where Unicode marks it default ignorable.
 - **What the preview lists.** The preview lists a document refused for front matter it cannot recognise safely, with no request. A document set aside because its structure may be read differently from CommonMark appears only in a warning, outside the disclosure.
@@ -40,7 +41,8 @@ All notable changes to the ISO 24495 Plain Language plugin. Versions follow [Sem
 ### Known limits
 
 - **Some documents are set aside.** Four conditions on a document's plain text go with this engine reading its structure differently from CommonMark or a browser. They are a fence, a tag or further markup after a comment or similar markup, a fence-shaped line in front matter, and a raw element ending differently for each reader. Every audit names such a document and the reason, gives it no finding, and plans it no Jev request. The conditions are broad and do not cover every difference, as issue #95 records, and none of 822 third-party Markdown files or this repository's own documents meets one.
-- **Historical cluster evidence.** Bounds describe agreement for protocol cluster representatives, assuming independent clusters. They are neither per-block reliability nor a document-level success probability.
+- **Calibration limits.** We relied on GitHub's licence label without screening content. Three model families provided labels. The owner labelled five items. Model behaviour may drift.
+- **Agreement with labels.** The lower bounds assume independent clusters. They give no probability of success for an individual document.
 - **Recognition remains unmeasured.** Raw HTML structure and custom anchors are unsupported. Badge alternative text can be stale, and external versioning can cause advisory false positives.
 - **Service details remain unverified.** Pricing, retention and live transport behaviour were not checked. Findings remain proxies rather than ISO judgements.
 - **The calibration documents are not shipped.** They are other people's text, so they are not in this repository. The four calibration tests read them from the folder named by `ISO_24495_CALIBRATION_FIXTURES`. Without them, those tests are skipped and shown as skipped, in GitHub Actions too.

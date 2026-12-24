@@ -1,6 +1,6 @@
 ---
 name: iso-24495-text-audit
-description: Audit selected Markdown or text for offline mechanical findings. On request, add a provisional second opinion on opening purpose. Invoke explicitly.
+description: Audit selected Markdown or text for offline mechanical findings. On request, add a second opinion on opening purpose. Invoke explicitly.
 disable-model-invocation: true
 argument-hint: "[file-or-directory]"
 metadata:
@@ -266,8 +266,20 @@ Jev options require an explicit user request and apply only to Markdown.
 
 Both audits send the same opening request. It carries the opening text shown in the preview, the model ID and the full wording of the purpose and reader questions.
 
-The client requires `jev-1.16.0`. Its purpose cut-offs are provisional. The reported bounds apply only to `jev-1.13.0`.
+The client accepts only `jev-1.16.0`. Only opening purpose has calibration evidence for this model.
+The arm A question asks whether the opening states the reader's task, the document's scope, both or neither.
+
+The audit compares exact decimals. It flags a failure only at `P(both) = 0.00`.
+Within failures, it reports "neither" only if that option wins outright and `P(neither) >= 0.93`.
+A non-zero probability of "both" means "unsure".
 The client validates the reader answer and discards it.
+
+The original cut-offs failed on 3,000 openings. We used those results to choose new cut-offs before drawing 2,000 fresh openings.
+Both decisions passed once on that fresh sample, including the check for repeated openings.
+
+We relied on GitHub's licence label without screening content.
+Three model families provided labels. The owner labelled five items. Model behaviour may drift.
+
 Read the [design audit calibration and evidence](../iso-24495-design-audit/SKILL.md#checks-and-calibration) before interpreting a purpose result.
 
 Preview locally with `--jev-preview`. Only sending an opening requires a TypeSafe key.
